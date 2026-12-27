@@ -84,7 +84,7 @@
     toggle(id, seal) {
       rollover();
       if (Object.hasOwn(G.day(s, today).done, id)) {
-        const r = G.undo(s, id, today);
+        const r = G.undo(s, id, today, SW.store.woods().taken);
         SW.audio.play(r.ok ? "undo" : "deny");
         if (!r.ok) return toast(r.why, "gold");
         return commit();
@@ -99,7 +99,7 @@
       SW.fx.shatter(...from);
       SW.fx.stream(from, SW.scene.heart(), SW.scene.IMPACT, "energy", 34);
       coinsTo(from, 7);
-      rise([[`+${r.xp} XP`, "xp"], [`+${r.skillXp} ${D.skills[r.skill].name}`, "sk"], [`+${r.gold} gold`, "au"]]);
+      rise([[`+${r.xp} XP`, "xp"], [`+${r.skillXp} ${D.skills[r.skill].name}`, "sk"], [`+${r.gold} gold`, "au"], ["+1 spark", "spk"]]);
       if (r.levelUp) setTimeout(herald, 1700, "path", `Level ${r.levelUp}`, G.title(r.levelUp));
       if (r.skillUp) toast(`${D.skills[r.skill].name} rose to level ${r.skillUp}`, r.skill);
       if (r.allClear) setTimeout(herald, 1700, "done", "All quests complete", `+${D.allClear.xp} XP and +${D.allClear.gold} gold`);
@@ -155,6 +155,7 @@
     write(text) { s.journal.unshift({ id: SW.store.id(), at: Date.now(), text }); commit(); },
     burn(id) { form({ title: "Delete this entry?", text: "The page can't be restored.", ok: "Delete entry", onsave: () => { s.journal = s.journal.filter((j) => j.id !== id); commit(); } }); },
     rename(name) { s.name = name.trim().slice(0, 24) || "Wanderer"; commit(); },
+    openAll(on) { s.settings.all = on; commit(); },
     calm(on) { s.settings.calm = on; setCalm(); commit(); },
     sound(k, v) {
       s.settings[k] = v;
@@ -167,11 +168,10 @@
       if (venturing) return;
       venturing = true;
       try {
-        for (const f of SW.room ? [] : ["land", "poses", "actors", "combat", "shrine", "wilds", "woods", "room"]) await load(`js/rpg/${f}.js`);
-        const top = scrollY, focus = document.activeElement?.id;
-        await SW.room.open({ calm: isCalm(), spirit: s.equip.spirit, name: s.name, log: SW.store.woods(), keep: SW.store.saveWoods, settings: { get musicOn() { return s.settings.musicOn; }, get sfxOn() { return s.settings.sfxOn; } }, sound: act.sound, onclose: () => { SW.audio.rain(false); scrollTo(0, top); $(focus)?.focus({ preventScroll: true }); } });
-        if (document.body.classList.contains("in-room")) SW.audio.rain(true);
-      } catch { toast("The woods could not be reached. Check your connection and try again.", "ward", true); }
+        for (const f of SW.room ? [] : ["land", "poses", "actors", "figures", "combat", "shrine", "hearth", "wilds", "woods", "story", "room"]) await load(`js/rpg/${f}.js`);
+        const log = SW.store.woods(), top = scrollY, focus = document.activeElement?.id;
+        await SW.room.open({ calm: isCalm(), spirit: s.equip.spirit, name: s.name, log, where: SW.panels.where(log), who: () => ({ level: G.hero(s).level, sparks: G.sparks(s, log.taken), all: s.settings.all }), keep: SW.store.saveWoods, settings: { get musicOn() { return s.settings.musicOn; }, get sfxOn() { return s.settings.sfxOn; } }, sound: act.sound, onclose: () => { render(); SW.audio.rain(false); scrollTo(0, top); $(focus)?.focus({ preventScroll: true }); } });
+              } catch { toast("The woods could not be reached. Check your connection and try again.", "ward", true); }
       venturing = false;
     },
     exportSave() {

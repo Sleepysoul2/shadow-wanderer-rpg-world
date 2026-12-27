@@ -4,7 +4,11 @@ SW.panels = (() => {
   const NAV = [["home", "Sanctum", "home"], ["path", "Progression", "path"], ["bazaar", "Bazaar", "bazaar"], ["journal", "Journal", "journal"], ["options", "Settings", "settings"]];
   let month = null, portrait = [];
 
+  // The adventure keeps its own record; this only reads where it left off
+  const where = (log) => (log.rest === "wake" || log.rest === "hearth" ? "The Last Hearth" : "Whispering Woods");
   function hero(s) {
+    const log = SW.store.woods(), sparks = G.sparks(s, log.taken);
+    $("venture").textContent = `Enter ${where(log)}`;
     const lv = G.hero(s);
     if (portrait[0] !== s.equip.cloak) portrait = [s.equip.cloak, SW.wanderer.portrait(SW.cloaks[s.equip.cloak])];
     $("hero").replaceChildren(
@@ -12,6 +16,7 @@ SW.panels = (() => {
       h("h2", {}, s.name), h("p.rank", {}, `Level ${lv.level} ${G.title(lv.level)}`),
       bar(lv.xp, lv.need, "Character XP"), h("p.small.split", {}, h("span", {}, "XP"), h("span", {}, `${num(lv.xp)} / ${num(lv.need)}`)),
       h("p.purse", { id: "purse" }, icon("gold"), tally("gold", s.gold), h("span", {}, "gold"),
+        h("span.has", { title: "Sparks: one for each quest you finish. They bring the village back" }, h("i.spark", { "aria-hidden": "true" }), `${sparks} ${sparks === 1 ? "spark" : "sparks"}`),
         s.elixirs > 0 && h("span.has", { title: "Elixirs: your next quest gives double XP" }, icon("elixir"), String(s.elixirs)),
         s.wards > 0 && h("span.has", { title: "Streak Wards" }, icon("ward"), String(s.wards))));
   }
@@ -73,5 +78,5 @@ SW.panels = (() => {
   }
   const right = (s, today, act) => $("right").replaceChildren(calendar(s, today, act), progress(s, today, act), records(s, today));
 
-  return { hero, nav, sound, right };
+  return { where, hero, nav, sound, right };
 })();

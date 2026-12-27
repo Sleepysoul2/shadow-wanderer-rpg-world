@@ -24,24 +24,33 @@ SW.combat = (() => {
     mourner: { body: "mourner", hp: 48, w: 14, h: 76, speed: 52, armour: false, size: 1, bite: 1, sight: 330 },
     warden: { body: "hollowed", hp: 520, w: 19, h: 114, speed: 46, armour: true, size: 1.35, bite: 0.9, chain: 0.4, boss: true },
     alpha: { body: "wretched", hp: 300, w: 34, h: 62, speed: 92, armour: false, size: 1.6, bite: 1, boss: true },
+    // the weakest: crawls, rears up, throws itself with both hands, and lies flat for a moment afterwards
+    shade: { body: "shade", hp: 30, w: 26, h: 44, speed: 44, armour: false, size: 1, bite: 10 / 22, sight: 190 },
+    // many Shades in one: rakes the floor, falls on you, and sends shadows crawling
+    whisperer: { body: "whisperer", hp: 480, w: 50, h: 210, speed: 30, armour: false, size: 1.5, bite: 1, boss: true, fall: 4.2 },
   };
   const ORB = { speed: 165, life: 3.2, dmg: 18 }, RING = { speed: 210, far: 250, dmg: 14 };
+  const POOL = { warn: 0.95, up: 0.4, half: 24, high: 74, dmg: 14 }; // hands out of a pool of shadow: it darkens first, then they rise
+  const RAKE = { warn: 0.85, len: 0.46, near: 30, far: 236, high: 30, dmg: 18 }; // an arm along the floor: jump it
   const EMBER = 10; // health each Ember of the Keepers adds
   // What the woods remember. store.js keeps it, apart from the quests
   const blank = () => ({ v: 1, wave: 0, lit: false, rest: "shrine", taken: [], seen: [], ember: 0, cap: 0, shard: 0, iron: 0, key: false });
   const BURST = { cost: 40, r: 62, dmg: 24, fly: 0.24 };
 
-  function create(seed = 7, wave = 0, log = blank()) { // wave: where to begin again after a defeat. Past the last one, you wake at a fire
+  // who: { level, sparks, all } comes from the quests; the adventure only reads it
+  function create(seed = 7, wave = 0, log = blank(), who = {}) { // wave: where to begin again after a defeat. Past the last one, you wake at a fire
     let n = seed;
     const max = 100 + log.ember * EMBER;
     const w = {
-      time: 0, freeze: 0, slow: 0, wave, clear: false, lit: 0, turn: 0, holder: null, gate: [LEFT, RIGHT], found: false, events: [], burst: null, foes: [], orbs: [], rings: [], log,
+      time: 0, freeze: 0, slow: 0, wave, clear: false, lit: 0, turn: 0, holder: null, gate: [LEFT, RIGHT], found: false, events: [], burst: null, foes: [], orbs: [], rings: [], pools: [], hush: 0, level: 1, sparks: 0, all: false, ...who, log,
       rnd: () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; },
       hero: { x: L.START, y: 0, vx: 0, vy: 0, face: 1, push: 0, impact: 0, drop: 0, slow: false, state: "idle", t: 0, hp: max, max, energy: 0, inv: 0, stride: 0, guard: 0, ground: true, coyote: 0, want: {}, held: 0, hit: new Set(), hurtBy: 0 },
       stats: { hits: 0, taken: 0, perfect: 0, broken: 0 },
     };
     if (wave >= FIRST) { w.clear = true; w.found = true; if (log.lit) { w.lit = 1; w.free = true; } w.hero.x = log.lit ? (L.FIRES.find((q) => q.id === log.rest) || L.FIRES[1]).x + 34 : L.BEACON - 90; }
     else if (wave) { w.hero.x = WAVES[wave].at - 90; w.found = wave > 1; }
+    if (log.rest === "wake") w.hero.x = L.WAKE; else if (log.rest === "hearth") w.hero.x = L.HEARTH - 56; // in the village
+    w.hearth = has(w, "hearth") ? 1 : 0;
     w.hero.y = L.ground(w.hero.x);
     bounds(w);
     WAVES.forEach((v, i) => i >= wave && v.foes.forEach(([kind, x], k) => w.foes.push(makeFoe(kind, x, i, k))));
@@ -57,8 +66,8 @@ SW.combat = (() => {
   }
   function wake(w) { // everyone who lives in the woods, back where they belong
     w.foes = w.foes.filter((f) => !f.home);
-    w.orbs = []; w.rings = [];
-    L.ROAM.forEach(([kind, x, l, r, y], k) => w.foes.push(Object.assign(makeFoe(kind, x, -1, k % 3), { home: [l, r], y: y ?? L.ground(x), face: k % 2 ? 1 : -1, state: FOES[kind].armour ? "sleep" : "idle", post: x })));
+    w.orbs = []; w.rings = []; w.pools = [];
+    L.ROAM.forEach(([kind, x, l, r, y], k) => (kind !== "shade" || !has(w, "hearth")) && w.foes.push(Object.assign(makeFoe(kind, x, -1, k % 3), { home: [l, r], y: y ?? L.ground(x), face: k % 2 ? 1 : -1, state: FOES[kind].armour ? "sleep" : "idle", post: x })));
     for (const q of L.LAIRS) if (!has(w, q.id)) w.foes.push(Object.assign(makeFoe(q.kind, q.x, -1, 0), { home: q.gate, lair: q.id, state: "sleep" }));
   }
   let ids = 1;
@@ -70,7 +79,7 @@ SW.combat = (() => {
   const say = (w, type, o = {}) => w.events.push({ type, ...o });
   const go = (a, state) => { a.state = state; a.t = 0; a.did = false; };
   const alive = (f) => f.state !== "die" && f.state !== "gone";
-  const here = (f) => alive(f) && f.state !== "hidden" && f.state !== "sleep" && f.state !== "enter" && f.state !== "rise";
+  const here = (f) => alive(f) && f.state !== "hidden" && f.state !== "sleep" && f.state !== "enter" && f.state !== "rise" && f.state !== "reveal";
   const reach = (a, [from, to, top, bottom]) => ({ l: Math.min(a.x + a.face * from, a.x + a.face * to), r: Math.max(a.x + a.face * from, a.x + a.face * to), t: a.y + top, b: a.y + bottom });
   const touches = (r, x, y, hw, h) => r.l < x + hw && r.r > x - hw && r.t < y && r.b > y - h;
 
@@ -97,7 +106,7 @@ SW.combat = (() => {
     for (const k of ["jump", "attack", "special", "dodge"]) h.want[k] = i[k] && !w.last[k] ? 0.14 : Math.max(0, (h.want[k] || 0) - DT);
     h.held = i.attack ? h.held + DT : 0;
     if (h.state === "down") { h.vx *= 0.9; return move(w, h); }
-    if (h.state === "relight") { h.vx = 0; if (h.t > 0.9 && !w.lit) { w.lit = 0.001; say(w, "relight"); } if (h.t > 2.8) go(h, "idle"); return move(w, h); }
+    if (h.state === "relight") { h.vx = 0; const town = L.space(h.x).id === "hearth"; if (h.t > 0.9 && !w[town ? "hearth" : "lit"]) { w[town ? "hearth" : "lit"] = 0.001; if (town) { w.sparks--; took(w, "hearth"); w.foes = w.foes.filter((f) => f.kind !== "shade"); } say(w, town ? "kindle" : "relight"); } if (h.t > 2.8) go(h, "idle"); return move(w, h); }
 
     const near = w.foes.some((f) => here(f) && f.aware !== false && Math.abs(f.x - h.x) < 230 && Math.abs(f.y - h.y) < 110);
     h.guard += ((near ? 1 : 0) - h.guard) * 0.1;
@@ -187,15 +196,18 @@ SW.combat = (() => {
 
   /* ---- exploring ---- */
   const level = (x, y) => y ?? L.ground(x);
-  const barred = (w, d) => (d.need && !w.log[d.need] && !has(w, "open-" + d.id)) || (d.crack && !has(w, "open-" + d.id));
+  const barred = (w, d) => d.shut || (d.stage && !w.all && !has(w, "open-" + d.id) && !has(w, `open-${d.id}-back`) && (!has(w, "hearth") || w.level < d.stage)) || (d.need && !w.log[d.need] && !has(w, "open-" + d.id)) || (d.crack && !has(w, "open-" + d.id));
   // What E would act on from here
   function target(w) {
     const h = w.hero, by = (x, y, r) => Math.abs(h.x - x) < r && Math.abs(h.y - level(x, y)) < 16;
     if (!h.ground || w.fighting || h.state === "down" || h.state === "relight") return null;
     if (w.clear && !w.lit && by(L.BEACON, undefined, 46)) return { act: "relight" };
+    if (!has(w, "hearth") && by(L.HEARTH, undefined, 46)) return { act: "kindle" };
     const f = L.FINDS.find((q) => !has(w, q.id) && by(q.x, q.y, 28) && !(q.after && !has(w, q.after)));
     if (f) return { act: "take", ...f };
     if (has(w, "warden") && !has(w, "bell") && by(L.BELL, undefined, 50)) return { act: "bell" };
+    const p = L.FOLK.find((q) => has(w, q.after) && !(q.until && has(w, q.until)) && by(q.x, undefined, 26));
+    if (p) return { act: "talk", ...p };
     const d = L.DOORS.find((q) => by(q.x, undefined, 30) && !(q.crack && barred(w, q)));
     if (d) return { act: "door", ...d };
     const fire = w.lit !== 0 || h.hp < h.max ? L.FIRES.find((q) => by(q.x, undefined, 46) && (q.id !== "watch" || w.free)) : null;
@@ -207,6 +219,10 @@ SW.combat = (() => {
     const h = w.hero, g = w.log;
     if (!t || !FREE.has(h.state)) return;
     if (t.act === "relight") { h.face = Math.sign(L.BEACON - h.x) || 1; go(h, "relight"); }
+    else if (t.act === "kindle") {
+      if (w.sparks < 1) return say(w, "cold");
+      h.face = Math.sign(L.HEARTH - h.x) || 1; go(h, "relight");
+    } else if (t.act === "talk") say(w, "talk", { id: t.id });
     else if (t.act === "take") {
       const first = !has(w, t.id);
       if (first) {
@@ -218,7 +234,7 @@ SW.combat = (() => {
       say(w, t.kind === "lore" ? "lore" : "take", { ...t, first, x: t.x, y: level(t.x, t.y) });
     } else if (t.act === "bell") { took(w, "bell"); bounds(w); say(w, "toll", { x: L.BELL, y: h.y }); }
     else if (t.act === "door") {
-      if (barred(w, t)) return say(w, "locked", { text: t.locked });
+      if (barred(w, t)) return say(w, "locked", { text: t.stage ? (has(w, "hearth") ? `The road opens at Level ${t.stage}. You are Level ${w.level}. Finishing real quests raises it.` : "The road is lost in the dark. Light the great fire first.") : t.locked });
       took(w, "open-" + t.id);
       say(w, "door", { id: t.id });
     } else if (t.act === "rest") {
@@ -233,12 +249,14 @@ SW.combat = (() => {
     const d = L.DOORS.find((q) => q.id === id), h = w.hero;
     Object.assign(h, { x: d.to, y: L.ground(d.to), vx: 0, vy: 0, ground: true, inv: 0.6 });
     go(h, "idle");
-    w.orbs = []; w.rings = []; w.burst = null; w.holder = null;
+    if (id === "road" && !w.lit) { w.log.rest = "shrine"; w.dirty = true; } // from here on, a fall wakes you in the woods
+    w.orbs = []; w.rings = []; w.pools = []; w.burst = null; w.holder = null;
     bounds(w);
   }
   function arrive(w) { // the first time a place is reached, it is remembered
     const h = w.hero;
     for (const [id, name, l, r, top = -999, low = 999] of L.PLACES) if (h.x > l && h.x < r && h.y > top && h.y < low && !w.log.seen.includes(id)) { w.log.seen.push(id); w.dirty = true; say(w, "place", { name }); }
+    if (!has(w, "ember-seen") && Math.abs(h.x - L.HEARTH) < 120) { took(w, "ember-seen"); if (w.log.rest === "wake") w.log.rest = "hearth"; } // come back to this same spot
   }
 
   function move(w, a) {
@@ -298,10 +316,12 @@ SW.combat = (() => {
     const dir = Math.sign(o.push) || 1;
     say(w, "hit", { x: f.x - dir * F.w * 0.4, y: o.y ?? f.y - F.h * 0.55, dir, power: o.poise, clang: f.armour && !cracked, kind: f.kind, void: o.void, dmg });
     if (!(F.boss && w.time < (f.steady || 0))) f.poise += o.poise; // a great foe cannot be knocked about without end
+    if (F.body === "whisperer") o = { ...o, push: o.push * 0.25 }; // too heavy to throw about
     if (f.hp <= 0) {
       if (w.holder === f.id) release(w, 0.5);
       go(f, "die");
-      f.vx = dir * (solid ? 40 : F.boss ? 60 : 120);
+      f.vx = F.body === "shade" || F.fall ? 0 : dir * (solid ? 40 : F.boss ? 60 : 120);
+      if (f.kind === "shade") took(w, "met-shade");
       w.slow = 0.22;
       w.hero.hp = Math.min(w.hero.max, w.hero.hp + (F.boss ? w.hero.max : solid ? 18 : 7));
       say(w, "die", { x: f.x, y: f.y - F.h * 0.5, kind: f.kind, body: F.body, boss: F.boss, h: F.h, id: f.id });
@@ -374,6 +394,14 @@ SW.combat = (() => {
           break;
         }
         turnTo();
+        if (F.body === "shade") {
+          const pace = !free || w.holder === f.id ? 0 : d > 62 ? 1 : 0;
+          f.vx += (f.face * pace * F.speed - f.vx) * 0.12;
+          f.stride += (Math.abs(f.vx) * DT) / 46;
+          if (ready && d < 96 && low < 40) { take(); go(f, "rear"); say(w, "tell", { id: f.id, x: f.x + f.face * 24, y: f.y - 72, kind: f.kind }); }
+          break;
+        }
+        if (F.body === "whisperer") { whisperer(w, f, dx, ready); break; }
         if (F.body === "mourner") {
           const pace = d < 105 ? -1 : d > 215 ? 1 : 0;
           f.vx += (f.face * pace * F.speed - f.vx) * 0.08;
@@ -404,6 +432,40 @@ SW.combat = (() => {
         if (f.t > (slam ? 1.7 : 1.35)) { f.chain = undefined; f.woosh = f.boom = false; f.wait = 0.5 + w.rnd() * 0.7; release(w, 0.25); go(f, "idle"); }
         break;
       }
+      case "reveal": f.vx = 0; turnTo(); if (w.hush <= 0) go(f, "idle"); break;
+      case "rear": // stops, raises itself, and shows both hands; the first one you ever meet takes longer
+        f.vx *= 0.8;
+        if (f.t < 0.5) turnTo();
+        if (f.t > (has(w, "met-shade") ? 0.7 : 1)) { go(f, "lunge"); f.vx = f.face * 250; f.vy = -120; f.ground = false; say(w, "lunge", { x: f.x, y: f.y }); }
+        break;
+      case "rake": {
+        const a = f.t - RAKE.warn, k = a / RAKE.len, back = f.back ? 1 - k : k;
+        f.vx *= 0.8;
+        if (f.t < RAKE.warn - 0.25) turnTo();
+        if (a >= 0 && !f.woosh) { f.woosh = true; say(w, "foeSwing", { x: f.x, y: f.y }); }
+        if (k >= 0 && k <= 1) { f.hand = f.x + f.face * (RAKE.near + back * (RAKE.far - RAKE.near)); if (!f.did && Math.abs(h.x - f.hand) < 22 && h.y > f.y - RAKE.high) f.did = hurt(w, f, RAKE.dmg, f.face * (f.back ? -140 : 170)); }
+        if (k > 1.25 && f.phase > 1 && !f.back) { f.back = true; f.woosh = false; f.did = false; f.t = RAKE.warn - 0.35; say(w, "tell", { id: f.id, x: f.x + f.face * 200, y: f.y - 16, kind: f.kind }); break; } // late in the fight the arm comes back
+        if (k > 2.4) rest(w, f, 0.6);
+        break;
+      }
+      case "loom": // draws itself up, leans over where you stand, then falls there
+        f.vx *= 0.8;
+        if (f.t < 0.6) { turnTo(); f.mark = Math.min(f.home[1] - 50, Math.max(f.home[0] + 50, h.x)); }
+        if (f.t > 0.95) { go(f, "pounce"); f.vx = Math.max(-420, Math.min(420, (f.mark - f.x) / 0.62)); f.vy = -280; f.ground = false; say(w, "lunge", { x: f.x, y: f.y }); }
+        break;
+      case "pounce":
+        if (f.ground && f.t > 0.1) {
+          if (Math.abs(h.x - f.x) < 74 && h.y > f.y - 60) hurt(w, f, 26, (Math.sign(h.x - f.x) || f.face) * 210);
+          say(w, "slam", { x: f.x, y: f.y, power: 1.4, foe: true });
+          f.vx = 0; go(f, "flat");
+        }
+        break;
+      case "flat": f.vx = 0; if (f.t > (f.phase > 1 ? 1.15 : 1.5)) rest(w, f, 0.4); break; // the opening
+      case "wail": // every mouth at once, and the floor answers: the pools follow you, one after another
+        f.vx *= 0.8;
+        if (f.t > 0.5 + (f.pools || 0) * 0.5 && (f.pools || 0) < (f.phase > 1 ? 5 : 3)) { f.pools = (f.pools || 0) + 1; const x = Math.min(f.home[1] - 20, Math.max(f.home[0] + 20, h.x + (f.pools > 1 ? h.vx * 0.35 : 0))); w.pools.push({ x, y: L.ground(x), t: 0 }); say(w, "pool", { x, y: L.ground(x) }); }
+        if (f.t > (f.phase > 1 ? 3.3 : 2.4)) rest(w, f, 0.5);
+        break;
       case "crouch":
         f.vx *= 0.8;
         if (f.t < 0.34) turnTo();
@@ -421,7 +483,7 @@ SW.combat = (() => {
         break;
       case "skid": f.vx *= 0.9;
         if (F.boss && f.t > 0.42 && !f.twice && w.rnd() < 0.6) { f.twice = true; go(f, "crouch"); f.t = 0.12; say(w, "tell", { id: f.id, x: f.x, y: f.y - 50, kind: f.kind }); break; } // the Mother may leap again
-        if (f.t > 0.8) { f.twice = false; f.wait = 0.5 + w.rnd() * 0.9; if (w.holder === f.id) release(w, 0.3); go(f, "idle"); } break;
+        if (f.t > (F.body === "shade" && !f.did ? 1.1 : 0.8)) { f.twice = false; f.wait = 0.5 + w.rnd() * 0.9; if (w.holder === f.id) release(w, 0.3); go(f, "idle"); } break;
       case "swipe":
         f.vx *= 0.85;
         if (f.t < 0.3) turnTo();
@@ -429,13 +491,14 @@ SW.combat = (() => {
         if (f.t >= 0.43 && f.t < 0.54 && !f.did && touches(reach(f, [0, 44 * big, -46 * big, 0]), h.x, h.y, 8, h.state === "dodge" ? 30 : 66)) f.did = hurt(w, f, Math.round(16 * F.bite), f.face * 130);
         if (f.t > 0.95) { f.woosh = false; f.wait = 0.6 + w.rnd() * 0.8; release(w, 0.25); go(f, "idle"); }
         break;
-      case "hurt": f.vx *= 0.9; f.woosh = f.boom = false; if (f.t > (solid ? 0.5 : 0.38)) { f.wait = Math.max(f.wait, 0.35); go(f, "idle"); } break;
+      case "hurt": f.vx *= 0.9; f.woosh = f.boom = false; if (f.t > (solid ? 0.5 : 0.38)) { f.back = false; f.pools = 0; f.wait = Math.max(f.wait, 0.35); go(f, "idle"); } break;
       case "broken": f.vx *= 0.85; f.woosh = f.boom = false; if (f.t > (F.boss ? 1.5 : 1.95)) { f.steady = w.time + 3; f.wait = 0.3; go(f, "idle"); } break;
-      case "die": f.vx *= 0.9; if (f.t > (solid ? 2 : 1.4)) go(f, "gone"); break;
+      case "die": f.vx *= 0.9; if (f.t > (F.fall || (solid ? 2 : 1.4))) go(f, "gone"); break;
       default: return;
     }
     if (f.state === "gone") return;
-    if (F.boss && alive(f) && !f.half && f.hp < f.max / 2 && (f.state === "idle" || f.state === "walk" || f.state === "run")) { // the second half of a great fight
+    if (F.body === "whisperer" && here(f)) { const n = f.hp > f.max * 0.66 ? 0 : f.hp > f.max * 0.33 ? 1 : 2; if (n > (f.phase || 0)) { f.phase = n; f.next = "wail"; f.wait = Math.min(f.wait, 0.3); say(w, "phase", { n, x: f.x, y: f.y - F.h * 0.6 }); } }
+    else if (F.boss && alive(f) && !f.half && f.hp < f.max / 2 && (f.state === "idle" || f.state === "walk" || f.state === "run")) { // the second half of a great fight
       f.half = true;
       if (solid) f.armour = true;
       else for (const s of [-1, 1]) { const x = Math.min(f.home[1] - 40, Math.max(f.home[0] + 40, h.x + s * 170)); w.foes.push(Object.assign(makeFoe("wretched", x, -1, s > 0 ? 1 : 0), { home: f.home, call: true, aware: true, state: "enter", y: L.ground(x) - 150, ground: false, post: x })); }
@@ -446,12 +509,25 @@ SW.combat = (() => {
     move(w, f);
     // bodies have weight: only a roll or a leap passes through
     const side = f.x - h.x, over = (solid ? 38 * big : F.body === "mourner" ? 0 : 30 * big) - Math.abs(side);
-    if (over > 0 && here(f) && f.state !== "lunge" && h.ground && Math.abs(h.y - f.y) < 30 && !["dodge", "down", "relight"].includes(h.state)) {
+    if (over > 0 && here(f) && f.state !== "lunge" && h.ground && Math.abs(h.y - f.y) < 30 && f.state !== "pounce" && !["dodge", "down", "relight"].includes(h.state)) {
       const by = Math.min(over, 3) * (Math.sign(side) || 1), stay = solid || F.boss ? 0.8 : 0.4;
       h.x = Math.min(w.gate[1], Math.max(w.gate[0], h.x - by * stay));
       const [l, r] = f.home || [LEFT, RIGHT];
       f.x = Math.min(r, Math.max(l, f.x + by * (1 - stay)));
     }
+  }
+
+  function rest(w, f, wait) { f.woosh = f.back = false; f.pools = 0; f.wait = wait + w.rnd() * 0.6 - (f.phase || 0) * 0.15; release(w, 0.2); go(f, "idle"); }
+  function whisperer(w, f, dx, ready) { // slow on its feet; it picks what suits the distance, and never the same thing three times
+    const d = Math.abs(dx), pace = d > 170 ? 1 : d < 70 ? -0.6 : 0;
+    f.vx += (f.face * pace * FOES.whisperer.speed - f.vx) * 0.1;
+    if (!ready) return;
+    let act = f.next || (d > RAKE.far - 20 ? "loom" : f.phase && w.rnd() < 0.3 ? "wail" : w.rnd() < 0.55 ? "rake" : "loom");
+    if (!f.next && act === f.last && f.again) act = act === "rake" ? "loom" : "rake";
+    f.again = act === f.last; f.last = act; f.next = null;
+    w.holder = f.id; f.pools = 0;
+    go(f, act);
+    say(w, "tell", { id: f.id, x: f.x + f.face * (act === "rake" ? 90 : 60), y: f.y - (act === "rake" ? 150 : 170), kind: f.kind, act });
   }
 
   function burst(w) {
@@ -482,10 +558,17 @@ SW.combat = (() => {
       if (!q.hit && h.ground && Math.abs(h.y - L.ground(h.x)) < 4 && Math.abs(Math.abs(h.x - q.x) - q.r) < 9) q.hit = hurt(w, { x: q.x }, RING.dmg, (Math.sign(h.x - q.x) || 1) * 150) || h.state === "dodge";
     }
     w.rings = w.rings.filter((q) => q.r < RING.far);
+    for (const q of w.pools) {
+      q.t += DT;
+      if (q.t > POOL.warn && !q.up) { q.up = true; say(w, "grasp", { x: q.x, y: q.y }); }
+      if (q.up && !q.hit && Math.abs(h.x - q.x) < POOL.half && h.y > q.y - POOL.high) q.hit = hurt(w, { x: q.x }, POOL.dmg, (Math.sign(h.x - q.x) || 1) * 120);
+    }
+    w.pools = w.pools.filter((q) => q.t < POOL.warn + POOL.up);
   }
 
   const NONE = { move: 0, jump: false, attack: false, special: false, dodge: false, interact: false, down: false, walk: false };
   function step(w, input = NONE) {
+    if (w.hush > 0) { w.hush -= DT; input = NONE; } // a scene is playing: nobody can act
     w.input = input;
     w.last ||= NONE;
     if (w.freeze > 0) { // the blow lands: the world holds its breath, but keys still register
@@ -498,6 +581,7 @@ SW.combat = (() => {
     w.slow = Math.max(0, w.slow - DT);
     w.turn = Math.max(0, w.turn - DT);
     if (w.lit && w.lit < 1) { w.lit = Math.min(1, w.lit + DT * 0.6); if (w.lit === 1) { w.log.lit = true; w.log.rest = "watch"; w.dirty = true; bounds(w); } }
+    if (w.hearth && w.hearth < 1) w.hearth = Math.min(1, w.hearth + DT * 0.4);
     hero(w);
     if (w.burst) burst(w);
     for (const f of w.foes) foe(w, f);
@@ -506,11 +590,18 @@ SW.combat = (() => {
     const lair = w.lair || L.LAIRS.find((q) => !has(w, q.id) && w.hero.x > q.at[0] && w.hero.x < q.at[1]);
     if (lair) {
       const f = w.foes.find((q) => q.lair === lair.id), crowd = w.foes.filter((q) => q.call);
-      if (!w.lair && f) { w.lair = lair; w.fighting = true; w.gate = lair.gate; f.aware = true; w.boss = f; go(f, f.armour ? "rise" : "idle"); f.wait = 1.2; say(w, "lair", { name: lair.name, x: f.x, y: f.y }); }
-      else if (w.lair && f && !alive(f)) { for (const q of crowd) if (alive(q)) { q.hp = 0; go(q, "die"); } w.lair = w.boss = null; w.fighting = false; w.holder = null; took(w, lair.id); bounds(w); say(w, "slain", { name: lair.name, id: lair.id }); }
+      if (!w.lair && f) { w.lair = lair; w.fighting = true; w.gate = lair.gate; f.aware = true; w.boss = f; f.wait = 1.2;
+        if (f.kind === "whisperer") { // the first meeting is a scene; after a fall it is short
+          const long = !has(w, "met-whisperer");
+          took(w, "met-whisperer"); w.hush = long ? 4.8 : 1.6; w.hero.vx = 0; go(f, "reveal");
+          for (const q of w.foes) if (q !== f && q.home && q.x > lair.gate[0] - 40 && q.x < lair.gate[1] + 200) q.state = "gone"; // the others flee until you next rest
+          w.holder = null;
+          say(w, "reveal", { name: lair.name, x: f.x, y: f.y, long });
+        } else { go(f, f.armour ? "rise" : "idle"); say(w, "lair", { name: lair.name, x: f.x, y: f.y }); } }
+      else if (w.lair && f && !alive(f)) { for (const q of crowd) if (alive(q)) { q.hp = 0; go(q, "die"); } w.lair = w.boss = null; w.pools = []; w.fighting = false; w.holder = null; took(w, lair.id); bounds(w); say(w, "slain", { name: lair.name, id: lair.id }); }
     }
     const v = WAVES[w.wave];
-    if (v && w.hero.x > v.at && !w.fighting) {
+    if (v && w.hero.x > v.at && !w.fighting && L.space(w.hero.x).id === "woods") {
       w.fighting = true;
       w.gate = v.gate;
       say(w, "wave", { n: w.wave });
@@ -529,5 +620,5 @@ SW.combat = (() => {
     }
     w.last = { ...input };
   }
-  return { create, step, enter, target, has, blank, running, WAVES, MOVES, FOES, BURST, RING, DT, here };
+  return { create, step, enter, target, has, took, blank, POOL, RAKE, running, WAVES, MOVES, FOES, BURST, RING, DT, here };
 })();

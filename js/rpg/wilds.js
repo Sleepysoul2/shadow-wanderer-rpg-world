@@ -131,6 +131,9 @@ SW.wilds = (kit) => {
     const y0 = at(11400); if (p.ox + p.w < 11120) return;
     span(p, 11120, L.W, (x) => { const end = 11412 + noise(3, x / 7) * 10; for (let y = y0; y < p.oy + p.h; y++) { if (x < 11200 && x < 11196 - noise((y / 15) | 0, 7) * 70) continue; /* the footing is set raggedly into the earth */ const d = y - y0, e = end - d * 0.32 - noise(y / 7, 2) * 16, u = (((x - 11240) % 150) + 150) % 150, open = d > 34 && d > 34 + ((u - 75) / 60) ** 2 * 60 && Math.abs(u - 75) < 58 && x > 11240; if (x < e && !open) brick(p, x, y, 0.42 + (d < 2 ? 0.24 : 0) - clamp(d / 150) * 0.26, 12); else { const k = clamp((d - 6) / 120); if (k > 0) p.px(x, y, MIST[clamp(Math.floor(3.4 - k * 2.6 + noise(x / 30, y / 9) * 1.2), 0, 4)], Math.min(1, k * 1.6)); } } });
     for (const x of [11220, 11262, 11310, 11362]) p.shape([[x, y0 + 1, 1], [x, y0 - 15 - (x % 7), 1], [x + 14, y0 - 13, 1], [x + 15, y0 + 1, 1]], st(0.4, 3));
+    for (const [x, h] of [[11372, 34], [11404, 30]]) p.shape([[x - 2, y0 + 2, 1], [x - 2, y0 - h, 1], [x + 3, y0 - h, 1], [x + 3, y0 + 2, 1]], wd(0.5)); // two posts and a rope, where the stair goes down toward the chapel
+    p.line([[11374, y0 - 28], [11389, y0 - 20], [11405, y0 - 25]], "#8f8178");
+    for (let i = 0; i < 9; i++) { const x = 11404 + i * 8, y = y0 + 12 + i * 15; p.shape(box(x, y, 17 - (i * 5) % 7, 6), { ramp: MIST.slice(1, 7), base: 0.62 - i * 0.05, bevel: 2 }); }
     p.shape([[11488, y0 - 8, 1], [11500, y0 - 2], [11496, y0 + 26], [11506, y0 + 60, 1], [11521, y0 + 60, 1], [11521, y0 - 8, 1]], { ...st(0.3, 5), ramp: MIST }); // the other half
   }
 
@@ -225,6 +228,7 @@ SW.wilds = (kit) => {
     return { canvas: p.canvas(), x: x0, y: top };
   }
 
+  const village = SW.hearth({ at, earth, ivy, st, wd, on, span, brick, slab, box, WOOD, PLASTER, BRASS, BONE });
   const back = (p) => { bank(p); if (on(p, 5610, 190)) gallows(p); aqueduct(p); hamlet(p); king(p); };
   function front(p) {
     chasm(p); yard(p);
@@ -238,5 +242,5 @@ SW.wilds = (kit) => {
     for (const [x, a] of [[7820, 1.3], [8850, 1.7], [10100, 1.4], [10720, 1.75], [10740, 1.3]]) if (on(p, x)) blade(p, x, at(x) + 2, a);
     for (const x of [5250, 5420, 6330, 6540, 6900, 7310, 7470, 7780, 8010, 8330, 9720, 10040]) if (on(p, x)) caps(p, x, 0, 6, x);
   }
-  return { back, front, room, thorns, seal, find };
+  return { back, front, village, room, thorns, seal, find };
 };
