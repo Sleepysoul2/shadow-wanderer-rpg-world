@@ -128,8 +128,8 @@ SW.wilds = (kit) => {
     for (const [x, t, b] of [[9990, 60, false], [10180, 100, true], [10330, 40, false], [10480, 30, true], [10800, 44, false], [10960, 96, true]]) if (on(p, x)) { p.oy -= at(x) - G; S.column(p, x, t + 40, b); p.oy += at(x) - G; }
   }
   function chasm(p) { // the bridge ends in the air
-    const y0 = at(11400); if (p.ox + p.w < 11180) return;
-    span(p, 11200, L.W, (x) => { const end = 11412 + noise(3, x / 7) * 10; for (let y = y0; y < p.oy + p.h; y++) { const d = y - y0, e = end - d * 0.32 - noise(y / 7, 2) * 16, u = (((x - 11240) % 150) + 150) % 150, open = d > 34 && d > 34 + ((u - 75) / 60) ** 2 * 60 && Math.abs(u - 75) < 58 && x > 11240; if (x < e && !open) brick(p, x, y, 0.42 + (d < 2 ? 0.24 : 0) - clamp(d / 150) * 0.26, 12); else { const k = clamp((d - 6) / 120); if (k > 0) p.px(x, y, MIST[clamp(Math.floor(3.4 - k * 2.6 + noise(x / 30, y / 9) * 1.2), 0, 4)], Math.min(1, k * 1.6)); } } });
+    const y0 = at(11400); if (p.ox + p.w < 11120) return;
+    span(p, 11120, L.W, (x) => { const end = 11412 + noise(3, x / 7) * 10; for (let y = y0; y < p.oy + p.h; y++) { if (x < 11200 && x < 11196 - noise((y / 15) | 0, 7) * 70) continue; /* the footing is set raggedly into the earth */ const d = y - y0, e = end - d * 0.32 - noise(y / 7, 2) * 16, u = (((x - 11240) % 150) + 150) % 150, open = d > 34 && d > 34 + ((u - 75) / 60) ** 2 * 60 && Math.abs(u - 75) < 58 && x > 11240; if (x < e && !open) brick(p, x, y, 0.42 + (d < 2 ? 0.24 : 0) - clamp(d / 150) * 0.26, 12); else { const k = clamp((d - 6) / 120); if (k > 0) p.px(x, y, MIST[clamp(Math.floor(3.4 - k * 2.6 + noise(x / 30, y / 9) * 1.2), 0, 4)], Math.min(1, k * 1.6)); } } });
     for (const x of [11220, 11262, 11310, 11362]) p.shape([[x, y0 + 1, 1], [x, y0 - 15 - (x % 7), 1], [x + 14, y0 - 13, 1], [x + 15, y0 + 1, 1]], st(0.4, 3));
     p.shape([[11488, y0 - 8, 1], [11500, y0 - 2], [11496, y0 + 26], [11506, y0 + 60, 1], [11521, y0 + 60, 1], [11521, y0 - 8, 1]], { ...st(0.3, 5), ramp: MIST }); // the other half
   }
