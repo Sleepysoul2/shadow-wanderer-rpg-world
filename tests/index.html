@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shadow Wanderer rule checks</title>
+<body style="font:16px/1.5 sans-serif;background:#0b0a14;color:#ddd;padding:24px">
+<h1>Rule checks</h1>
+<p>Open this page in a browser to test the game rules. It does not touch your save.</p>
+<ol id="out"></ol>
+<script src="../js/core/data.js"></script>
+<script src="../js/core/store.js"></script>
+<script src="../js/core/game.js"></script>
+<script>
+  const G = SW.game, out = document.getElementById("out");
+  let failed = 0;
+  const same = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+  const test = (name, fn) => {
+    const li = document.createElement("li");
+    try { fn(SW.store.fresh()); li.textContent = "Pass: " + name; }
+    catch (e) { failed++; li.textContent = `FAIL: ${name}: ${e.message}`; li.style.color = "#ff8a8a"; }
+    out.append(li);
+  };
+  const T = "2026-03-10", first = (s) => s.quests[0].id;
+
+  test("a quest gives XP, skill XP and gold, once per day", (s) => {
+    G.complete(s, first(s), T);
+    same(G.complete(s, first(s), T), null);
+    same([s.totalXp, s.skills.strength, s.gold], [60, 40, 30]);
+  });
+  test("undo restores everything, including the all-clear bonus and elixir", (s) => {
+    s.elixirs = 1;
+    s.quests.forEach((q) => G.complete(s, q.id, T));
+    same(s.days[T].bonus, true);
+    s.quests.forEach((q) => same(G.undo(s, q.id, T).ok, true));
+    same([s.totalXp, s.gold, s.goldEarned, s.elixirs, s.skills.strength, s.days[T].bonus], [0, 0, 0, 1, 0, false]);
+  });
+  test("undo is refused once the gold is spent", (s) => {
+    G.complete(s, first(s), T);
+    s.gold = 0;
+    same(G.undo(s, first(s), T).ok, false);
+    same(s.totalXp, 60);
+  });
+  test("levels follow the XP curve", (s) => {
+    s.totalXp = 99; same(G.hero(s).level, 1);
+    s.totalXp = 100; same(G.hero(s), { level: 2, xp: 0, need: 150 });
+    s.totalXp = 250; same(G.hero(s).level, 3);
+  });
+  test("streak crosses month ends and is not broken by an unfinished today", (s) => {
+    for (const k of ["2026-02-27", "2026-02-28", "2026-03-01"]) G.complete(s, first(s), k);
+    same([G.streak(s, "2026-03-01"), G.streak(s, "2026-03-02"), G.streak(s, "2026-03-03")], [3, 3, 0]);
+  });
+  test("a ward covers one missed day and is used up", (s) => {
+    G.complete(s, first(s), "2026-03-08");
+    s.wards = 1;
+    same(G.openDay(s, T), 1);
+    same([s.wards, G.streak(s, T)], [0, 1]);
+    same(G.openDay(s, T), 0);
+  });
+  test("wards are not wasted on a gap they cannot cover", (s) => {
+    G.complete(s, first(s), "2026-03-01");
+    s.wards = 2;
+    same(G.openDay(s, T), 0);
+    same(s.wards, 2);
+  });
+  test("the chest needs a quest, opens once and grows with the streak", (s) => {
+    same(G.openChest(s, T), 0);
+    G.complete(s, first(s), "2026-03-09");
+    G.complete(s, first(s), T);
+    same([G.openChest(s, T), G.openChest(s, T)], [20, 0]);
+  });
+  test("the bazaar refuses without gold and re-equips owned looks for free", (s) => {
+    const crimson = SW.data.shop.find((i) => i.id === "crimson");
+    same(G.buy(s, crimson).ok, false);
+    s.gold = 150;
+    same([G.buy(s, crimson).ok, s.gold, s.equip.cloak], [true, 0, "crimson"]);
+    s.equip.cloak = "violet";
+    same([G.buy(s, crimson).equipped, s.gold], [true, 0]);
+  });
+  test("a save survives a round trip, and damaged fields are repaired", (s) => {
+    G.complete(s, first(s), T);
+    same(SW.store.clean(JSON.parse(JSON.stringify(s))), s);
+    const bad = SW.store.clean({ v: 1, gold: "lots", quests: [{ title: "x", skill: "__proto__" }], days: { nope: 1 }, settings: { music: 9 } });
+    same([bad.gold, bad.quests[0].skill, bad.days, bad.settings.music], [0, "discipline", {}, 1]);
+  });
+  document.title = failed ? `${failed} failed` : "All checks passed";
+</script>
+</body>
+</html>

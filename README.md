@@ -1,2 +1,27 @@
-# shadow-wanderer-rpg-world
-A dark fantasy pixel-art RPG habit tracker website
+# Shadow Wanderer
+
+A dark fantasy pixel-art RPG habit tracker website. Your daily habits are quests; finishing them earns XP, skill XP and gold.
+
+## Play it
+
+Download the repository (Code, then Download ZIP), unzip it, and open `index.html` in a browser. There is nothing to install or build. You need an internet connection for PixiJS and the fonts, which load from a CDN.
+
+To put it online with GitHub Pages: Settings, Pages, Deploy from a branch, `main`, `/ (root)`.
+
+Progress is saved in your browser's localStorage. Each address (and the file on your disk) has its own save. Use Settings, Download save to back it up or move it.
+
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `js/core/data.js` | Quests, skills, prices, XP curve, titles, spirit lines. Start here to change the balance |
+| `js/core/game.js` | The rules: completing, undoing, streaks, chest, shop |
+| `js/core/store.js` | Saving, loading and repairing the save |
+| `js/art/` | The pixel art, painted by code: character, spirit, scenery, icons, color ramps |
+| `js/scene.js` | The animated PixiJS scene and effects |
+| `js/audio.js` | Music and sound effects, made with Web Audio |
+| `js/ui/`, `js/main.js` | The interface, and what connects everything |
+| `css/` | `base` (colors, type), `layout` (columns, mobile), `components` |
+| `tests/index.html` | Open in a browser to check the rules |
+
+To add a cloak or spirit color: add its ramp in `js/art/painter.js` and an item in `js/core/data.js`.
