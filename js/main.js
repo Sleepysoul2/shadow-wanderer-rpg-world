@@ -162,12 +162,12 @@
       SW.store.save(s);
       if (typeof v === "boolean") { render(); if (k === "sfxOn" && v) SW.audio.play("spirit"); }
     },
-    // The combat room is loaded the first time it is opened. It never writes to the save.
+    // The adventure is loaded the first time it is opened. It never writes to the save.
     async adventure() {
       if (venturing) return;
       venturing = true;
       try {
-        for (const f of SW.room ? [] : ["poses", "actors", "combat", "shrine", "room"]) await load(`js/rpg/${f}.js`);
+        for (const f of SW.room ? [] : ["land", "poses", "actors", "combat", "shrine", "woods", "room"]) await load(`js/rpg/${f}.js`);
         const top = scrollY, focus = document.activeElement?.id;
         await SW.room.open({ calm: isCalm(), spirit: s.equip.spirit, name: s.name, settings: { get musicOn() { return s.settings.musicOn; }, get sfxOn() { return s.settings.sfxOn; } }, sound: act.sound, onclose: () => { SW.audio.rain(false); scrollTo(0, top); $(focus)?.focus({ preventScroll: true }); } });
         if (document.body.classList.contains("in-room")) SW.audio.rain(true);

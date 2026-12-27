@@ -1,14 +1,12 @@
 /* The rules of a fight, in fixed steps of 1/60 second. No drawing, sound or saving here, so it can be tested alone.
-   x runs right, y is 0 on the ground and negative above it. step() fills world.events for the picture and the sound. */
+   x runs right and negative y is up; land.js holds the ground. step() fills world.events for the picture and the sound. */
 SW.combat = (() => {
   const DT = 1 / 60;
-  const ROOM = { w: 1280, left: 26, right: 1250, platforms: [[566, 654, -46], [838, 912, -50]], altar: 1120 };
-  // When the Wanderer passes `at`, the wave wakes
-  const WAVES = [
-    { at: 250, foes: [["hollowed", 430]], gate: [150, 640] },
-    { at: 660, foes: [["wretched", 850], ["wretched", 560]], gate: [480, 960] },
-    { at: 960, foes: [["hollowed", 1130], ["wretched", 1210]], gate: [800, 1250] },
-  ];
+  const L = SW.land, WAVES = L.WAVES, LEFT = 26, RIGHT = L.W - 30;
+  // How the Wanderer covers ground, in pixels a second (and a second squared)
+  const PACE = { walk: 60, run: 168, air: 158, start: 720, brake: 780, turn: 1350, drift: 620 };
+  const running = (v) => { const k = Math.min(1, Math.max(0, (Math.abs(v) - 72) / 60)); return k * k * (3 - 2 * k); };
+  const cycle = (v) => 40 + 45 * running(v); // ground covered by two steps; the feet are drawn to match
   // on..off: when the blade bites | next: when the following move may begin | box: reach [from, to, top, bottom]
   const MOVES = {
     a1: { len: 0.42, on: 0.1, off: 0.19, next: 0.23, box: [-4, 54, -84, -2], dmg: 10, poise: 1, push: 70, step: 62, stop: 0.05 },
@@ -26,12 +24,13 @@ SW.combat = (() => {
   function create(seed = 7, wave = 0) { // wave: where to begin again after a defeat
     let n = seed;
     const w = {
-      time: 0, freeze: 0, slow: 0, wave, clear: false, lit: 0, turn: 0, holder: null, gate: [ROOM.left, ROOM.right], events: [], burst: null, foes: [],
+      time: 0, freeze: 0, slow: 0, wave, clear: false, lit: 0, turn: 0, holder: null, gate: [LEFT, RIGHT], found: false, read: false, events: [], burst: null, foes: [],
       rnd: () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; },
-      hero: { x: 112, y: 0, vx: 0, vy: 0, face: 1, state: "idle", t: 0, hp: 100, energy: 0, inv: 0, stride: 0, guard: 0, ground: true, coyote: 0, want: {}, held: 0, hit: new Set(), hurtBy: 0 },
+      hero: { x: L.START, y: 0, vx: 0, vy: 0, face: 1, push: 0, impact: 0, drop: 0, slow: false, state: "idle", t: 0, hp: 100, energy: 0, inv: 0, stride: 0, guard: 0, ground: true, coyote: 0, want: {}, held: 0, hit: new Set(), hurtBy: 0 },
       stats: { hits: 0, taken: 0, perfect: 0, broken: 0 },
     };
-    if (wave) w.hero.x = WAVES[wave].at - 90;
+    if (wave) { w.hero.x = WAVES[wave].at - 90; w.found = wave > 1; }
+    w.hero.y = L.ground(w.hero.x);
     w.gate[1] = WAVES[wave].gate[1];
     WAVES.forEach((v, i) => i >= wave && v.foes.forEach(([kind, x], k) => w.foes.push(makeFoe(kind, x, i, k))));
     return w;
@@ -39,7 +38,7 @@ SW.combat = (() => {
   let ids = 1;
   function makeFoe(kind, x, wave, k) {
     const f = FOES[kind];
-    return { id: ids++, kind, wave, x, y: 0, vx: 0, vy: 0, face: -1, state: kind === "hollowed" ? "sleep" : "hidden", t: 0, hp: f.hp, max: f.hp, armour: f.armour, poise: 0, stride: k * 0.4, wait: 0.5 + k * 0.7, did: false, flash: 0 };
+    return { id: ids++, kind, wave, x, y: L.ground(x), ground: true, vx: 0, vy: 0, face: -1, state: kind === "hollowed" ? "sleep" : "hidden", t: 0, hp: f.hp, max: f.hp, armour: f.armour, poise: 0, stride: k * 0.4, wait: 0.5 + k * 0.7, did: false, flash: 0 };
   }
 
   const say = (w, type, o = {}) => w.events.push({ type, ...o });
@@ -50,13 +49,13 @@ SW.combat = (() => {
   const touches = (r, x, y, hw, h) => r.l < x + hw && r.r > x - hw && r.t < y && r.b > y - h;
 
   /* ---- the Wanderer ---- */
-  const FREE = new Set(["idle", "run", "jump", "land"]);
+  const FREE = new Set(["idle", "run", "jump", "land", "turn", "stop"]);
   function swing(w, name) {
     const h = w.hero;
     if (w.input.move) h.face = Math.sign(w.input.move);
     go(h, name);
     h.hit.clear();
-    if (h.ground) h.vx = h.face * MOVES[name].step;
+    if (h.ground) h.vx = h.face * Math.max(MOVES[name].step, h.vx * h.face * 0.62); // a running blow keeps some of the run
     say(w, "swing", { move: name, x: h.x, y: h.y, face: h.face });
   }
   function hero(w) {
@@ -64,6 +63,10 @@ SW.combat = (() => {
     h.t += DT;
     h.inv = Math.max(0, h.inv - DT);
     h.cool = Math.max(0, (h.cool || 0) - DT);
+    h.impact = Math.max(0, h.impact - DT * 4.5);
+    h.drop = Math.max(0, h.drop - DT);
+    if (i.walk && !w.last.walk) h.slow = !h.slow;
+    const speed = h.vx;
     // presses are remembered for a moment, so a slightly early key still counts
     for (const k of ["jump", "attack", "special", "dodge"]) h.want[k] = i[k] && !w.last[k] ? 0.14 : Math.max(0, (h.want[k] || 0) - DT);
     h.held = i.attack ? h.held + DT : 0;
@@ -121,39 +124,67 @@ SW.combat = (() => {
       if (h.state === "heavy" && !h.did && h.t > 0.13) { h.did = true; say(w, "slam", { x: h.x + h.face * 44, y: h.y, power: h.full ? 1 : 0.6 }); }
       if (h.t >= MOVES[h.state].len) go(h, h.ground ? "idle" : "jump");
     } else if (h.state === "dodge") {
-      h.vx = h.face * (h.t < 0.3 ? 268 : 268 * Math.max(0, 1 - (h.t - 0.3) / 0.16));
-      if (h.t > 0.44) go(h, "idle");
+      const out = i.move === h.face ? 150 : 0; // keep holding forward and the roll comes up running
+      h.vx = h.face * (h.t < 0.28 ? 280 : 280 + (out - 280) * Math.min(1, (h.t - 0.28) / 0.16));
+      if (h.t > 0.44) go(h, out ? "run" : "idle");
     } else if (h.state === "hurt") { h.vx *= 0.9; if (h.t > 0.38) go(h, "idle"); }
     else if (h.state === "cast") { h.vx *= 0.8; if (h.t > 0.44) go(h, "idle"); }
     else {
-      const want = i.move * 126, grip = h.ground ? (i.move ? 0.24 : 0.3) : 0.1;
-      h.vx += (want - h.vx) * grip;
-      if (i.move) h.face = Math.sign(i.move);
-      if (h.ground && (h.state !== "land" || h.t > 0.12 || i.move)) { const s = Math.abs(h.vx) > 24 && i.move ? "run" : h.state === "land" && h.t < 0.16 ? "land" : "idle"; if (s !== h.state) go(h, s); }
+      const dir = Math.sign(i.move), v = Math.abs(h.vx), toward = (to, by) => { h.vx += Math.max(-by * DT, Math.min(by * DT, to - h.vx)); };
+      if (!h.ground) { if (dir) { toward(dir * PACE.air, PACE.drift); h.face = dir; } else toward(0, 140); }
+      else if (h.state === "turn") { // plant the front foot, then push off the other way
+        toward(0, PACE.turn);
+        if (h.t > 0.09 && !h.did) { h.did = true; h.face = -h.face; }
+        if (h.t > 0.15 || (h.did && dir && dir !== h.face)) go(h, dir ? "run" : "idle");
+      } else if (dir && h.vx * dir < -84) { go(h, "turn"); h.face = -dir; say(w, "scuff", { x: h.x, y: h.y, dir: -dir }); }
+      else {
+        const hard = h.state === "land" && h.hard && h.t < 0.24;
+        if (dir) h.face = dir;
+        toward(hard ? 0 : dir * (h.slow ? PACE.walk : PACE.run), dir && v < (h.slow ? PACE.walk : PACE.run) + 2 ? PACE.start : PACE.brake);
+        if (hard) { /* a long fall has to be absorbed first */ }
+        else if (dir) { if (h.state !== "run") go(h, "run"); }
+        else if (h.state === "run") { if (v > 118) { go(h, "stop"); say(w, "scuff", { x: h.x, y: h.y, dir: h.face }); } else if (v < 16) go(h, "idle"); }
+        else if (h.state === "stop" ? h.t > 0.3 : h.state === "land" ? h.t > (h.hard ? 0.36 : 0.16) : h.state !== "idle") go(h, "idle");
+      }
     }
     if (!h.ground && h.vy < -120 && !i.jump && h.state === "jump") h.vy += 26; // a tap jumps lower than a press
+    const gain = ((h.vx - speed) * h.face) / (PACE.start * DT);
+    h.push += (Math.max(-1, Math.min(1, h.ground ? gain : 0)) - h.push) * 0.16;
+    if (i.down && h.ground && FREE.has(h.state)) { const p = L.LEDGES.find((q) => q.drop && h.y === q.y && h.x > q.drop[0] && h.x < q.drop[1]); if (p) { h.drop = 0.3; h.ground = false; h.vy = 30; h.vx *= 0.3; go(h, "jump"); say(w, "drop", { x: h.x, y: h.y }); } }
     move(w, h);
+    if (!w.found && L.inHollow(h.x, h.y)) { w.found = true; say(w, "found", { x: h.x, y: h.y }); }
+    if (i.interact && !w.last.interact && h.ground && L.inHollow(h.x, h.y)) {
+      if (Math.abs(h.x - L.HOLLOW.spring) < 26 && (h.hp < 100 || h.energy < 100)) { h.hp = h.energy = 100; say(w, "spring", { x: L.HOLLOW.spring, y: h.y }); }
+      else if (Math.abs(h.x - L.HOLLOW.stone) < 40) say(w, "read");
+    }
   }
 
   function move(w, a) {
-    const was = a.y, falling = a.vy >= 0;
+    const was = a.y, old = a.x, me = a === w.hero;
     a.x += a.vx * DT;
-    if (!a.ground) a.vy = Math.min(520, a.vy + 900 * DT);
-    a.y += a.vy * DT;
-    let floor = 0;
-    if (a === w.hero && falling) for (const [l, r, y] of ROOM.platforms) if (a.x > l && a.x < r && was <= y + 0.5) floor = Math.min(floor, y);
-    if (a.y >= floor && falling) {
-      if (!a.ground) { a.ground = true; if (a === w.hero) { say(w, "land", { x: a.x, y: floor, v: a.vy }); if (a.state === "jump" || a.state === "air") go(a, "land"); } }
-      a.y = floor;
-      a.vy = 0;
-    } else if (a === w.hero && a.ground && a.y < floor - 0.5) { a.ground = false; a.coyote = 0.1; if (a.state === "run" || a.state === "idle") go(a, "jump"); }
+    if (L.ground(a.x + Math.sign(a.vx) * 7) < a.y - 12) { a.x = old; a.vx = 0; } // the face of a cliff
+    if (!a.ground) a.vy = Math.min(560, a.vy + 900 * DT);
+    if (a.ground) {
+      const f = L.floor(a.x, a.y);
+      if (f > a.y + 9) { a.ground = false; a.coyote = 0.1; if (me && FREE.has(a.state)) go(a, "jump"); } // walked off an edge
+      else { a.y = f; a.vy = 0; }
+    } else {
+      a.y += a.vy * DT;
+      const f = L.floor(a.x, was, a.drop > 0);
+      if (a.vy >= 0 && a.y >= f) {
+        a.ground = true;
+        if (me) { a.impact = Math.min(1, a.vy / 500); a.hard = a.vy > 440; say(w, "land", { x: a.x, y: f, v: a.vy }); if (a.state === "jump" || a.state === "air") go(a, "land"); }
+        a.y = f;
+        a.vy = 0;
+      }
+    }
     a.coyote = Math.max(0, (a.coyote || 0) - DT);
-    const [l, r] = a === w.hero ? w.gate : [ROOM.left, ROOM.right];
+    const [l, r] = me ? w.gate : [LEFT, RIGHT];
     a.x = Math.min(r, Math.max(l, a.x));
-    if (a === w.hero && a.state === "run") {
+    if (me && a.state === "run") {
       const s = a.stride;
-      a.stride += (Math.abs(a.vx) * DT) / 74;
-      if (Math.floor(s * 2 + 0.1) !== Math.floor(a.stride * 2 + 0.1)) say(w, "step", { x: a.x, y: a.y });
+      a.stride += (Math.abs(a.vx) * DT) / cycle(a.vx);
+      if (Math.floor(s * 2) !== Math.floor(a.stride * 2)) say(w, "step", { x: a.x, y: a.y, soft: Math.abs(a.vx) < 90 });
     }
   }
 
@@ -235,7 +266,7 @@ SW.combat = (() => {
     switch (f.state) {
       case "hidden": case "sleep": return;
       case "rise": if (f.t > 1.3) go(f, "idle"); break;
-      case "enter": if (f.ground && f.t > 0.1) { go(f, "skid"); say(w, "thud", { x: f.x, y: 0 }); } break;
+      case "enter": if (f.ground && f.t > 0.1) { go(f, "skid"); say(w, "thud", { x: f.x, y: f.y }); } break;
       case "idle": case "walk": case "run": {
         turnTo();
         const far = f.kind === "hollowed" ? 58 : 118, gap = d - far;
@@ -255,8 +286,8 @@ SW.combat = (() => {
         if (f.t < on - 0.18) turnTo(); // commits just before the blow, so a roll past it works
         f.vx = f.t > on - 0.06 && f.t < off ? f.face * (slam ? 130 : 170) : f.vx * 0.8;
         if (f.t >= on - 0.04 && !f.woosh) { f.woosh = true; say(w, "foeSwing", { x: f.x, y: f.y }); }
-        if (f.t >= on && f.t <= off && !f.did && touches(reach(f, slam ? [4, 76, -96, 0] : [-4, 72, -78, -6]), h.x, h.y, 8, h.state === "dodge" ? 30 : 68)) f.did = hurt(w, f, slam ? 32 : 24, f.face * 190);
-        if (slam && f.t >= 0.79 && !f.boom) { f.boom = true; say(w, "slam", { x: f.x + f.face * 60, y: 0, power: 0.8, foe: true }); }
+        if (f.t >= on && f.t <= off && !f.did && touches(reach(f, slam ? [-14, 76, -96, 0] : [-14, 72, -78, -6]), h.x, h.y, 8, h.state === "dodge" ? 30 : 68)) f.did = hurt(w, f, slam ? 32 : 24, f.face * 190);
+        if (slam && f.t >= 0.79 && !f.boom) { f.boom = true; say(w, "slam", { x: f.x + f.face * 60, y: L.ground(f.x + f.face * 60), power: 0.8, foe: true }); }
         if (f.t > (slam ? 1.7 : 1.35)) { f.woosh = f.boom = false; f.wait = 0.5 + w.rnd() * 0.7; release(w, 0.25); go(f, "idle"); }
         break;
       }
@@ -267,7 +298,7 @@ SW.combat = (() => {
         break;
       case "lunge":
         if (!f.did && touches({ l: f.x - 24, r: f.x + 24, t: f.y - 38, b: f.y - 4 }, h.x, h.y, 8, h.state === "dodge" ? 30 : 66)) f.did = hurt(w, f, 22, f.face * 170);
-        if (f.ground && f.t > 0.1) { go(f, "skid"); say(w, "skid", { x: f.x, y: 0, face: f.face }); }
+        if (f.ground && f.t > 0.1) { go(f, "skid"); say(w, "skid", { x: f.x, y: f.y, face: f.face }); }
         break;
       case "skid": f.vx *= 0.9; if (f.t > 0.8) { f.wait = 0.5 + w.rnd() * 0.9; if (w.holder === f.id) release(w, 0.3); go(f, "idle"); } break;
       case "swipe":
@@ -291,7 +322,7 @@ SW.combat = (() => {
     if (over > 0 && here(f) && f.state !== "lunge" && h.ground && Math.abs(h.y - f.y) < 30 && !["dodge", "down", "relight"].includes(h.state)) {
       const by = Math.min(over, 3) * (Math.sign(side) || 1), stay = f.kind === "hollowed" ? 0.8 : 0.4;
       h.x = Math.min(w.gate[1], Math.max(w.gate[0], h.x - by * stay));
-      f.x = Math.min(ROOM.right, Math.max(ROOM.left, f.x + by * (1 - stay)));
+      f.x = Math.min(RIGHT, Math.max(LEFT, f.x + by * (1 - stay)));
     }
   }
 
@@ -309,7 +340,7 @@ SW.combat = (() => {
     if (b.t > 0.75) w.burst = null;
   }
 
-  const NONE = { move: 0, jump: false, attack: false, special: false, dodge: false, interact: false };
+  const NONE = { move: 0, jump: false, attack: false, special: false, dodge: false, interact: false, down: false, walk: false };
   function step(w, input = NONE) {
     w.input = input;
     w.last ||= NONE;
@@ -333,18 +364,18 @@ SW.combat = (() => {
       say(w, "wave", { n: w.wave });
       for (const f of w.foes) if (f.wave === w.wave) {
         if (f.kind === "hollowed") go(f, "rise");
-        else { go(f, "enter"); f.y = -150; f.vy = 0; f.ground = false; f.face = Math.sign(w.hero.x - f.x) || -1; f.vx = f.face * 60; }
+        else { go(f, "enter"); f.y = L.ground(f.x) - 150; f.vy = 0; f.ground = false; f.face = Math.sign(w.hero.x - f.x) || -1; f.vx = f.face * 60; }
       }
     } else if (w.fighting && w.foes.every((f) => f.wave !== w.wave || !alive(f))) {
       w.fighting = false;
       w.wave++;
-      w.gate = [w.gate[0], WAVES[w.wave] ? WAVES[w.wave].gate[1] : ROOM.right];
+      w.gate = [LEFT, WAVES[w.wave] ? WAVES[w.wave].gate[1] : RIGHT];
       if (!WAVES[w.wave]) w.clear = true;
       w.holder = null;
       say(w, "won", { n: w.wave, last: w.clear });
     }
-    if (w.clear && !w.lit && w.hero.ground && input.interact && !w.last.interact && Math.abs(w.hero.x - ROOM.altar) < 46 && w.hero.state !== "relight") { w.hero.face = Math.sign(ROOM.altar - w.hero.x) || 1; go(w.hero, "relight"); }
+    if (w.clear && !w.lit && w.hero.ground && input.interact && !w.last.interact && Math.abs(w.hero.x - L.BEACON) < 46 && w.hero.state !== "relight") { w.hero.face = Math.sign(L.BEACON - w.hero.x) || 1; go(w.hero, "relight"); }
     w.last = { ...input };
   }
-  return { create, step, ROOM, WAVES, MOVES, FOES, BURST, DT, here };
+  return { create, step, running, WAVES, MOVES, FOES, BURST, DT, here };
 })();

@@ -81,8 +81,11 @@ SW.audio = (() => {
     undo: () => { note(sfxBus, { f: 440, to: 220, len: 0.25, type: "triangle", vol: 0.15 }); },
     deny: () => { note(sfxBus, { f: 130, len: 0.12, type: "square", vol: 0.06, cut: 700 }); note(sfxBus, { f: 98, at: 0.12, len: 0.2, type: "square", vol: 0.06, cut: 700 }); },
     spirit: () => { note(sfxBus, { f: 660, to: 990, len: 0.3, vol: 0.12, attack: 0.05 }); note(sfxBus, { f: 990, to: 1320, at: 0.12, len: 0.4, vol: 0.07, attack: 0.05 }); },
-    /* the combat room */
+    /* the adventure */
     step: () => hiss(sfxBus, { len: 0.06, vol: 0.05, from: 500, to: 260 }),
+    tread: () => hiss(sfxBus, { len: 0.05, vol: 0.025, from: 420, to: 220 }),
+    scuff: () => hiss(sfxBus, { len: 0.2, vol: 0.1, from: 900, to: 260 }),
+    thud: () => { thump(80, 0.3, 0.55); hiss(sfxBus, { len: 0.18, vol: 0.2, from: 600, to: 120 }); },
     jump: () => hiss(sfxBus, { len: 0.16, vol: 0.09, from: 400, to: 1100 }),
     land: () => { thump(110, 0.12, 0.22); hiss(sfxBus, { len: 0.1, vol: 0.1, from: 500, to: 200 }); },
     dodge: () => { hiss(sfxBus, { len: 0.28, vol: 0.16, from: 300, to: 1500 }); hiss(sfxBus, { at: 0.2, len: 0.12, vol: 0.08, from: 700, to: 250 }); },

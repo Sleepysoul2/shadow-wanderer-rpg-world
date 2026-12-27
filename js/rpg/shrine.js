@@ -1,13 +1,13 @@
 /* The ruined shrine in Whispering Woods, painted in layers that slide past each other.
-   y 262 is the ground you walk on; every layer is 320 tall. */
+   y 262 is the shrine floor. The pieces it is made of are shared with woods.js. */
 SW.shrine = (() => {
-  const { Painter, noise, fbm, hash, clamp, rng } = SW.paint, H = 320, G = 262, WIDE = 1280;
+  const { Painter, noise, fbm, hash, clamp, rng } = SW.paint, H = 320, G = 262, WIDE = 1280, TOP = -150, L = SW.land;
   const MIST = ["#070816", "#0c0e24", "#141735", "#1f2349", "#2d3260", "#40477c", "#5a6299", "#7c84b6", "#aab0d6"];
   const BARK = ["#04040a", "#090911", "#11111c", "#1b1a29", "#282638", "#393649", "#4f4b5e"];
   const ROCK = ["#06060e", "#0d0e1a", "#181a2a", "#262a3d", "#383d53", "#50566d", "#6e748b", "#9297ab"];
   const MOSS = ["#070b10", "#0e171b", "#182829", "#264039", "#3c5c49"];
   const CRYSTAL = SW.ramps.crystal;
-  const LANTERNS = [[214, 196], [606, 178], [940, 192]], CRYSTALS = [[330, 256, 1], [742, 258, 1.3], [1012, 254, 0.9], [1216, 258, 1.5]], ALTAR = [1120, 205], MOON = [430, 74];
+  const inside = (list) => list.filter(([x]) => x < WIDE), LANTERNS = inside(L.LANTERNS), CRYSTALS = inside(L.CRYSTALS), ALTAR = [1120, 205], MOON = [470, 62];
   const box = (x, y, w, h) => [[x, y, 1], [x + w, y, 1], [x + w, y + h, 1], [x, y + h, 1]];
 
   function branch(p, r, ramp, base, x, y, a, l, w, depth) {
@@ -16,20 +16,20 @@ SW.shrine = (() => {
     if (depth > 0) for (let i = 0, n = depth > 2 ? 3 : 2; i < n; i++) branch(p, r, ramp, base, bx, by, a + (i - (n - 1) / 2) * (0.75 + r() * 0.35) + (r() - 0.5) * 0.4, l * (0.55 + r() * 0.25), e * 0.72, depth - 1);
   }
   // Roots spread from the foot; the trunk leaves the top of the picture
-  function tree(p, seed, x, w, ramp, base, foot = G + 4) {
-    const r = rng(seed), bend = (r() - 0.5) * 40, at = (y) => x + bend * Math.sin(((foot - y) / foot) * 2.4) + (noise(y / 26, seed) - 0.5) * w * 0.7, L = [], R = [];
-    for (let y = -6; y <= foot - 10; y += 22) { const k = y / foot, g = w * (0.72 + 0.28 * k) + (k > 0.86 ? (k - 0.86) * w * 3 : 0); L.push([at(y) - g + (r() - 0.5) * 3, y]); R.push([at(y) + g + (r() - 0.5) * 3, y]); }
+  function tree(p, seed, x, w, ramp, base, foot = G + 4, top = TOP) {
+    const r = rng(seed), bend = (r() - 0.5) * 40, at = (y) => x + bend * Math.sin(((foot - y) / 266) * 2.4) + (noise(y / 26, seed) - 0.5) * w * 0.7, L = [], R = [];
+    for (let y = top - 6; y <= foot - 10; y += 22) { const k = clamp(1 - (foot - y) / 266), g = w * (0.72 + 0.28 * k) + (k > 0.86 ? (k - 0.86) * w * 3 : 0); L.push([at(y) - g + (r() - 0.5) * 3, y]); R.push([at(y) + g + (r() - 0.5) * 3, y]); }
     const roots = [[x + w * 3.1, foot + 3, 1], [x + w * 1.4, foot - 3], [x + w * 0.5, foot + 3], [x - w * 0.7, foot + 2], [x - w * 1.5, foot - 3], [x - w * 3, foot + 3, 1]];
-    const folds = []; for (let i = -2; i <= 2; i++) folds.push([Array.from({ length: 9 }, (_, k) => { const y = k * (foot / 8); return [at(y) + i * w * 0.36 + (hash(k, i + seed) - 0.5) * 4, y]; }), 1.7, i % 2 ? -0.2 : 0.16]);
+    const folds = []; for (let i = -2; i <= 2; i++) folds.push([Array.from({ length: 13 }, (_, k) => { const y = top + (k * (foot - top)) / 12; return [at(y) + i * w * 0.36 + (hash(k, i + seed) - 0.5) * 4, y]; }), 1.7, i % 2 ? -0.2 : 0.16]);
     p.shape([...L, ...roots.slice().reverse(), ...R.reverse()].map((q) => q), { ramp, base, bevel: w * 0.9, gain: 0.5, folds, grain: 0.18, dither: 0.35 });
-    for (let i = 0; i < 4; i++) { const y = 20 + i * 38 + r() * 18, s = r() > 0.5 ? 1 : -1; branch(p, r, ramp, base, at(y) + s * w * 0.6, y, s > 0 ? -0.5 - r() * 0.5 : Math.PI + 0.5 + r() * 0.5, 26 + r() * 26, w * 0.3, 3); }
+    for (let y0 = foot - 90 - r() * 30; y0 > top + 10; y0 -= 40) { const y = y0 - r() * 14, s = r() > 0.5 ? 1 : -1; branch(p, r, ramp, base, at(y) + s * w * 0.6, y, s > 0 ? -0.5 - r() * 0.5 : Math.PI + 0.5 + r() * 0.5, 26 + r() * 26, w * 0.3, 3); }
   }
 
   function sky() {
-    const w = 760, p = new Painter(w, H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) {
+    const w = 1270, p = new Painter(w, H - TOP, 0, TOP);
+    for (let y = TOP; y < H; y++) for (let x = 0; x < w; x++) {
       const d = Math.hypot(x - MOON[0], y - MOON[1]), c = fbm(x / 90 + y / 160, y / 26, 5), c2 = fbm(x / 34 + 9, y / 13, 3);
-      let v = 0.13 + (y / H) * 0.42 + (c - 0.5) * 0.5 + (c2 - 0.5) * 0.12 + Math.exp(-d / 82) * 0.5;
+      let v = 0.13 + (Math.max(y, -40) / H) * 0.42 + (c - 0.5) * 0.5 + (c2 - 0.5) * 0.12 + Math.exp(-d / 82) * 0.5;
       if (d < 27) v = Math.max(v, 1.02 - (fbm(x / 9, y / 9, 3) - 0.3) * 0.42 - Math.max(0, d - 24) * 0.12);
       p.ramp(x, y, MIST, v, 0.8);
       if (v < 0.3 && hash(x, y) > 0.9975) p.px(x, y, "#aab0d6", 0.8);
@@ -37,7 +37,7 @@ SW.shrine = (() => {
     return p.canvas();
   }
   function far() { // the drowned spire of Broken Crown Keep over dead treetops
-    const w = 900, p = new Painter(w, H), st = (base) => ({ ramp: MIST, base, bevel: 5, gain: 0.16, grain: 0.05, dither: 0.6, edge: 0.03 });
+    const w = 1880, p = new Painter(w, H - TOP, 0, TOP), st = (base) => ({ ramp: MIST, base, bevel: 5, gain: 0.16, grain: 0.05, dither: 0.6, edge: 0.03 });
     for (let x = 0; x < w; x++) { const top = 168 - (fbm(x / 110, 2, 4) - 0.4) * 96; for (let y = top | 0; y < H; y++) p.ramp(x, y, MIST, 0.31 + (y - top) / 260 + (noise(x / 14, y / 5) - 0.5) * 0.05, 0.7); }
     const spire = (X, y, a, h, x = X - 210) => p.shape([[x - a, y + h, 1], [x - a, y, 1], [x - a - 2, y - 2, 1], [x, y - a * 3.4, 1], [x + a + 2, y - 2, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.27));
     spire(566, 104, 9, 120); spire(596, 86, 13, 140); spire(628, 118, 8, 110); spire(544, 132, 6, 90); spire(650, 140, 6, 70);
@@ -45,18 +45,21 @@ SW.shrine = (() => {
     for (let x = 328; x < 448; x += 9) if (hash(x, 5) > 0.25) p.shape([[x, 149, 1], [x + 5, 149, 1], [x + 5, 156, 1], [x, 156, 1]], st(0.27)); // broken battlements
     for (let y = 176; y < 240; y++) for (let x = 312; x < 464; x++) p.ramp(x, y, MIST, 0.31 + (y - 176) / 200 + (noise(x / 14, y / 5) - 0.5) * 0.05, 0.7, (y - 176) / 60);
     for (const [x, y] of [[384, 112], [384, 128], [356, 126], [390, 160], [368, 164], [418, 138]]) p.shape([[x, y + 6, 1], [x + 1, y, 1], [x + 3, y + 2, 1], [x + 3, y + 6, 1]], { ramp: ["#c88a4a", "#ffc878"], base: 0.5, dither: 0 });
+    // the Sunken Chapel, further along
+    for (const [x, y, a, h] of [[1190, 128, 7, 100], [1262, 112, 9, 120]]) p.shape([[x - a, y + h, 1], [x - a, y, 1], [x, y - a * 3.6, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.27));
+    p.shape([[1188, 170, 1], [1226, 146, 1], [1264, 170, 1], [1264, 240, 1], [1188, 240, 1]], st(0.27)).shape([[1224, 180, 1], [1226, 173, 1], [1228, 180, 1], [1228, 185, 1], [1224, 185, 1]], { ramp: ["#c88a4a", "#ffc878"], base: 0.5, dither: 0 });
     for (let x = 0; x < w; x++) { const a = 214 - fbm(x / 40, 7, 3) * 34 - (hash(x >> 1, 3) ** 3) * 26 * noise(x / 6, 8); for (let y = a | 0; y < H; y++) p.ramp(x, y, MIST, 0.25 + (y - a) / 200, 0.7); }
     return p.canvas();
   }
   function mid() { // trunks standing in the mist, and the outer wall
-    const w = 1080, p = new Painter(w, H), ramp = MIST.slice(0, 6);
-    [[40, 11, 3], [128, 7, 9], [236, 13, 12], [330, 6, 15], [452, 9, 18], [560, 6, 21], [668, 12, 24], [764, 7, 27], [872, 10, 31], [960, 6, 33], [1040, 12, 36]].forEach(([x, tw, s]) => tree(p, s, x, tw, ramp, 0.32, 250));
-    for (const [x, tw, ty] of [[380, 46, 150], [506, 38, 128], [820, 52, 140]]) { // broken arches far behind
+    const w = 1540, p = new Painter(w, H - TOP, 0, TOP), ramp = MIST.slice(0, 6); // repeats, so nothing crosses its ends
+    [[128, 7, 9], [236, 13, 12], [330, 6, 15], [452, 9, 18], [560, 6, 21], [668, 12, 24], [764, 7, 27], [872, 10, 31], [960, 6, 33], [1056, 12, 36], [1160, 6, 38], [1262, 10, 40], [1386, 7, 42]].forEach(([x, tw, s]) => tree(p, s, x, tw, ramp, 0.32, 250, TOP));
+    for (const [x, tw, ty] of [[380, 46, 150], [506, 38, 128], [820, 52, 140], [1330, 48, 146]]) { // broken arches far behind
       const s = { ramp, base: 0.4, bevel: 4, gain: 0.3, grain: 0.1, dither: 0.4 };
       p.shape(box(x, ty, 9, 120), s).shape(box(x + tw, ty + 22, 9, 100), s);
       p.shape([[x, ty + 4, 1], [x + 6, ty - 18], [x + tw * 0.45, ty - 34], [x + tw * 0.62, ty - 30, 1], [x + tw * 0.5, ty - 22, 1], [x + 14, ty - 8], [x + 9, ty + 6, 1]], s);
     }
-    for (let y = 150; y < H; y++) for (let x = 0; x < w; x++) { const a = clamp((y - 158) / 110) * (0.6 + noise(x / 40, y / 12) * 0.6); if (a > 0.02) p.px(x, y, "#39406f", Math.min(0.75, a * 0.75)); }
+    for (let y = 150; y < H; y++) for (let x = 0; x < w; x++) { const a = clamp((y - 158) / 110) * (0.6 + noise((Math.min(x, w - x)) / 40, y / 12) * 0.6); if (a > 0.02) p.px(x, y, "#39406f", Math.min(0.75, a * 0.75)); }
     return p.canvas();
   }
 
@@ -111,7 +114,7 @@ SW.shrine = (() => {
   }
 
   function play() {
-    const p = new Painter(WIDE, H), r = rng(5);
+    const p = new Painter(WIDE, H - TOP, 0, TOP), r = rng(5);
     // back wall of the shrine, eaten by the woods
     const wall = (x0, x1, tops) => { const pts = [[x0, G, 1], ...tops.map(([x, y]) => [x, y, 1]), [x1, G, 1]]; p.shape(pts, { ramp: ROCK, base: 0.24, bevel: 4, gain: 0.3, grain: 0.1, dither: 0.3 }); const top = (x) => { for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; return ay + ((by - ay) * (x - ax)) / (bx - ax || 1); } return G; };
       for (let y = 40; y < G; y += 11) for (let x = x0 + ((y / 11) % 2) * 9; x < x1; x += 19) if (y > top(x) + 3 && y > top(x + 17) + 3 && hash(x, y) > 0.07) p.shape(box(x, y, 17, 9), { ramp: ROCK, base: 0.25 + (hash(y, x) - 0.5) * 0.1, bevel: 2, gain: 0.35, grain: 0.14, dither: 0.3 }); };
@@ -125,7 +128,7 @@ SW.shrine = (() => {
     column(p, 470, 118, true); column(p, 548, 84, false); column(p, 676, 84, false); column(p, 760, 134, true); column(p, 836, 96, false); column(p, 916, 160, true); column(p, 1026, 78, false); column(p, 1214, 78, false);
     arch(p, 548, 676, 50, true); arch(p, 836, 930, 66, false);
     // ledges you can stand on
-    for (const [x0, x1, y] of SW.combat.ROOM.platforms) { stones(p, x0 + 6, x1 - 6, G + y + 7, G, x0, 0.32); p.shape([[x0, G + y, 1], [x1, G + y, 1], [x1 - 3, G + y + 9, 1], [x0 + 4, G + y + 9, 1]], { ramp: ROCK, base: 0.58, bevel: 3, gain: 0.5, grain: 0.16, dither: 0.3 }); p.line([[x0 + 1, G + y], [x1 - 2, G + y]], ROCK[6]); }
+    for (const { l: x0, r: x1, y } of L.LEDGES.filter((q) => q.r < WIDE)) { stones(p, x0 + 6, x1 - 6, G + y + 7, G, x0, 0.32); p.shape([[x0, G + y, 1], [x1, G + y, 1], [x1 - 3, G + y + 9, 1], [x0 + 4, G + y + 9, 1]], { ramp: ROCK, base: 0.58, bevel: 3, gain: 0.5, grain: 0.16, dither: 0.3 }); p.line([[x0 + 1, G + y], [x1 - 2, G + y]], ROCK[6]); }
     statue(p, ALTAR[0]);
     // the floor: broken flags under the shrine, earth and roots in the woods
     for (let x = 0; x < WIDE; x++) {
@@ -147,13 +150,17 @@ SW.shrine = (() => {
     for (const [x, y, k] of CRYSTALS) crystal(p, x, y, k);
     for (const [x, y] of LANTERNS) lantern(p, x, y);
     p.light([...LANTERNS.flatMap(([x, y]) => [{ x, y, r: 92, color: "#d47a30", k: 0.72 }, { x, y: G + 8, r: 100, flat: 0.3, color: "#d47a30", k: 0.6 }]), ...CRYSTALS.map(([x, y, k]) => ({ x, y: y - 12, r: 52 * k, color: "#7a3cf0", k: 0.62 })), { x: 1120, y: 130, r: 150, color: "#3d4a90", k: 0.4 }]);
+    return p;
+  }
+  const INK = ["#020206", "#04040a", "#07070f", "#0c0c17"];
+  function trunk(seed) { // a black tree close to the eye
+    const p = new Painter(420, 520, -210, TOP);
+    tree(p, seed, 0, 21, INK, 0.4, 366, TOP);
     return p.canvas();
   }
-  function front() { // black shapes close to the eye
-    const w = 1560, p = new Painter(w, H), ink = ["#020206", "#04040a", "#07070f", "#0c0c17"];
-    tree(p, 71, 6, 24, ink, 0.4, 330);
-    const r = rng(9); for (const [x, y, a] of [[60, -4, 0.7], [560, -8, 1.9], [980, -6, 1.1]]) branch(p, r, ink, 0.4, x, y, a, 44, 5, 4);
-    for (let x = 0; x < w; x += 1.6) { const n = noise(x / 34, 2); if (n > 0.46) p.line([[x, H], [x + (hash(x | 0, 5) - 0.4) * 16, H - 4 - (n - 0.46) * 78 * hash(x | 0, 8)]], ink[(hash(x | 0, 1) * 3) | 0], { width: hash(x | 0, 3) > 0.7 ? 2 : 1 }); }
+  function reeds() { // a strip of grass along the bottom of the view; it repeats
+    const w = 1024, h = 84, p = new Painter(w, h);
+    for (let x = 0; x < w; x += 1.5) { const n = noise(Math.min(x, w - x) / 34, 2); if (n > 0.44) p.line([[x, h], [x + (hash(x | 0, 5) - 0.4) * 16, h - 4 - (n - 0.44) * 96 * hash(x | 0, 8)]], INK[(hash(x | 0, 1) * 3) | 0], { width: hash(x | 0, 3) > 0.7 ? 2 : 1 }); }
     return p.canvas();
   }
   function fog(seed) {
@@ -161,5 +168,5 @@ SW.shrine = (() => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = fbm((x / w) * n, y / 26 + seed * 9, 4, n), a = Math.sin((y / h) * Math.PI) ** 1.2 * clamp((v - 0.4) * 2.7); if (a > 0.02) p.px(x, y, "#7480b8", Math.round(a * 8) / 8 * 0.5); }
     return p.canvas();
   }
-  return { H, G, WIDE, LANTERNS, CRYSTALS, ALTAR, MOON, sky, far, mid, play, front, fog };
+  return { H, G, WIDE, TOP, ALTAR, MOON, MIST, BARK, ROCK, MOSS, box, branch, tree, stones, column, arch, crystal, lantern, sky, far, mid, play, trunk, reeds, fog };
 })();

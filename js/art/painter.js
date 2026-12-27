@@ -71,15 +71,18 @@ SW.paint = (() => {
   }
 
   class Painter {
-    constructor(w, h) {
+    // ox, oy: the world point at the top left corner, so a big place can be painted piece by piece
+    constructor(w, h, ox = 0, oy = 0) {
       this.w = w;
       this.h = h;
+      this.ox = ox;
+      this.oy = oy;
       this.data = new Uint8ClampedArray(w * h * 4);
       this.warp = null; // (x, y) => [x, y], used for animation frames
     }
     px(x, y, hex, alpha = 1) {
-      x |= 0;
-      y |= 0;
+      x = Math.floor(x - this.ox);
+      y = Math.floor(y - this.oy);
       if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
       const c = rgb(hex), i = (y * this.w + x) * 4, d = this.data;
       const a0 = d[i + 3] / 255, a = alpha + a0 * (1 - alpha);
@@ -88,6 +91,8 @@ SW.paint = (() => {
       d[i + 3] = a * 255;
     }
     solid(x, y) {
+      x -= this.ox;
+      y -= this.oy;
       return x >= 0 && y >= 0 && x < this.w && y < this.h && this.data[(y * this.w + x) * 4 + 3] > 0;
     }
     ramp(x, y, ramp, v, dither = 1, alpha = 1) {
@@ -97,7 +102,7 @@ SW.paint = (() => {
     /* Colored light falling on what is already painted. Bright surfaces catch more of it.
        lights: [{ x, y, r, color, k, flat }]; flat < 1 widens the pool, for light lying on a floor */
     light(lights) {
-      const L = lights.map((l) => ({ flat: 1, ...l, c: rgb(l.color) })), d = this.data;
+      const L = lights.map((l) => ({ flat: 1, ...l, x: l.x - this.ox, y: l.y - this.oy, c: rgb(l.color) })), d = this.data;
       for (const { x: lx, y: ly, r, c, k, flat } of L) {
         const y0 = Math.max(0, Math.floor(ly - r * flat)), y1 = Math.min(this.h, ly + r * flat);
         for (let y = y0; y < y1; y++) for (let x = Math.max(0, Math.floor(lx - r)); x < Math.min(this.w, lx + r); x++) {
@@ -109,6 +114,19 @@ SW.paint = (() => {
           const a = (Math.floor(f * f * 12 + bayer(x, y) * 0.9 + 0.5) / 12) * k * (0.18 + lum * 1.5);
           for (let q = 0; q < 3; q++) d[i + q] += c[q] * a;
         }
+      }
+      return this;
+    }
+    // Copies another painting onto this one, its top left corner at world x, y
+    stamp(s, x, y) {
+      x = Math.round(x - this.ox); y = Math.round(y - this.oy);
+      const d = this.data, q = s.data;
+      for (let v = Math.max(0, -y); v < s.h && v + y < this.h; v++) for (let u = Math.max(0, -x); u < s.w && u + x < this.w; u++) {
+        const i = (v * s.w + u) * 4, a = q[i + 3] / 255;
+        if (!a) continue;
+        const o = ((v + y) * this.w + u + x) * 4, b = (d[o + 3] / 255) * (1 - a), t = a + b;
+        for (let k = 0; k < 3; k++) d[o + k] = (q[i + k] * a + d[o + k] * b) / t;
+        d[o + 3] = t * 255;
       }
       return this;
     }
@@ -127,6 +145,7 @@ SW.paint = (() => {
       for (const [x, y] of poly) {
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       }
+      if (x1 < this.ox || x0 > this.ox + this.w || y1 < this.oy || y0 > this.oy + this.h) return this; // out of the picture
       x0 = Math.floor(x0) - 1; y0 = Math.floor(y0) - 1;
       const w = Math.ceil(x1) - x0 + 2, h = Math.ceil(y1) - y0 + 2;
       const dist = new Float32Array(w * h);
