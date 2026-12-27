@@ -151,6 +151,6 @@ SW.woods = (() => {
     return { canvas: p.canvas(), x: x0, y: G };
   }
   // Each place under the ground is painted the first time someone goes in
-  const under = (id, i) => { const q = L.SPACES.find((s) => s.id === id), x0 = q.l + i * STEP; return x0 < q.r ? wilds.room(q, x0, STEP) : null; };
-  return { STEP, count: Math.ceil(L.W / STEP), piece, cover, under, thorns: wilds.thorns, seal: wilds.seal, find: wilds.find };
+  const under = (id, i) => { const q = L.SPACES.find((s) => s.id === id), x0 = q.l + i * STEP; return x0 < q.r ? (id === "hearth" ? wilds.village : wilds.room)(q, x0, STEP) : null; };
+  return { STEP, count: Math.ceil(L.W / STEP), piece, cover, under, thorns: wilds.thorns, seal: wilds.seal, find: wilds.find, village: wilds.village };
 })();

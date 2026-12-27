@@ -54,6 +54,10 @@ SW.shrine = (() => {
     p.shape([[2440, 250, 1], [2436, 150, 1], [2852, 142, 1], [2860, 250, 1]], st(0.12)); for (let x = 2438; x < 2850; x += 17) if (hash(x, 5) > 0.24) p.shape([[x, 142, 1], [x + 10, 142, 1], [x + 10, 156, 1], [x, 156, 1]], st(0.12));
     for (const [x, y, a, h] of [[2478, 70, 15, 190], [2540, 26, 20, 230], [2614, -14, 26, 270], [2672, 40, 14, 200], [2744, 8, 21, 240], [2812, 74, 15, 180]]) p.shape([[x - a, y + h, 1], [x - a, y, 1], [x - a - 4, y - 4, 1], [x - a * 0.5, y - a * 2, 1], [x - a * 0.2, y - a * (x % 4 ? 3.2 : 1.6), 1], [x + a * 0.3, y - a * 1.5, 1], [x + a + 4, y - 4, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.1));
     for (let i = 0; i < 26; i++) { const x = 2470 + hash(i, 61) * 350, y = 40 + hash(i, 62) * 150; if (p.solid(x | 0, y | 0)) p.shape([[x, y + 5, 1], [x + 1, y, 1], [x + 3, y + 1, 1], [x + 3, y + 5, 1]], { ramp: ["#c88a4a", "#ffc878"], base: 0.5, dither: 0 }); }
+    // and from the broken bridge: the Sunken Chapel, low in the mist, one window lit
+    for (const [x, y, a, h] of [[2262, 158, 8, 80], [2318, 128, 15, 110]]) p.shape([[x - a, y + h, 1], [x - a, y, 1], [x, y - a * 3.6, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.02));
+    p.shape([[2262, 190, 1], [2290, 164, 1], [2318, 190, 1], [2318, 250, 1], [2262, 250, 1]], st(0.02)).line([[2318, 78], [2318, 90]], MIST[2], { width: 2 }).line([[2314, 82], [2322, 82]], MIST[2], { width: 2 });
+    p.shape([[2314, 146, 1], [2318, 137, 1], [2322, 146, 1], [2322, 155, 1], [2314, 155, 1]], { ramp: ["#c88a4a", "#ffc878"], base: 0.6, dither: 0 });
     for (let x = 0; x < w; x++) { const a = 214 - fbm(x / 40, 7, 3) * 34 - (hash(x >> 1, 3) ** 3) * 26 * noise(x / 6, 8); for (let y = a | 0; y < LOW; y++) p.ramp(x, y, MIST, 0.25 + (y - a) / 200, 0.7); }
     return p.canvas();
   }
@@ -155,7 +159,8 @@ SW.shrine = (() => {
     for (const [x, a] of [[508, 1.75], [792, 1.35], [980, 1.7]]) { const c = Math.cos(a), s = Math.sin(a); p.line([[x, G], [x - c * 26, G - s * 26]], ROCK[5], { width: 2 }).line([[x, G], [x - c * 26, G - s * 26]], ROCK[7]).line([[x - c * 26 - 5, G - s * 26 + c * 5], [x - c * 26 + 5, G - s * 26 - c * 5]], ROCK[3], { width: 2 }).line([[x - c * 26, G - s * 26], [x - c * 33, G - s * 33]], SW.ramps.leather[3], { width: 2 }); }
     for (const [x, y, k] of CRYSTALS) crystal(p, x, y, k);
     for (const [x, y] of LANTERNS) lantern(p, x, y);
-    p.light([...LANTERNS.flatMap(([x, y]) => [{ x, y, r: 92, color: "#d47a30", k: 0.72 }, { x, y: G + 8, r: 100, flat: 0.3, color: "#d47a30", k: 0.6 }]), ...CRYSTALS.map(([x, y, k]) => ({ x, y: y - 12, r: 52 * k, color: "#7a3cf0", k: 0.62 })), { x: 1120, y: 130, r: 150, color: "#3d4a90", k: 0.4 }]);
+    for (const [x, h] of [[1052, 8], [1059, 5], [1066, 10], [1172, 7], [1179, 11], [1187, 5]]) { p.shape(box(x, G - 7 - h, 4, h), { ramp: ["#4a4038", "#8a7a68", "#cabaa0"], base: 0.5, bevel: 1 }); p.px(x + 1, G - 9 - h, "#ffe9b0"); p.px(x + 1, G - 8 - h, "#ffb050"); }
+    p.light([{ x: 1060, y: G - 16, r: 40, color: "#d47a30", k: 0.6 }, { x: 1179, y: G - 16, r: 40, color: "#d47a30", k: 0.6 }, ...LANTERNS.flatMap(([x, y]) => [{ x, y, r: 92, color: "#d47a30", k: 0.72 }, { x, y: G + 8, r: 100, flat: 0.3, color: "#d47a30", k: 0.6 }]), ...CRYSTALS.map(([x, y, k]) => ({ x, y: y - 12, r: 52 * k, color: "#7a3cf0", k: 0.62 })), { x: 1120, y: 130, r: 150, color: "#3d4a90", k: 0.4 }]);
     return p;
   }
   const INK = ["#020206", "#04040a", "#07070f", "#0c0c17"];

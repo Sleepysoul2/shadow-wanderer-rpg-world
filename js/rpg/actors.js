@@ -23,7 +23,7 @@ SW.actors = (() => {
     alpha: { flesh: ["#0e0c14", "#211d2a", "#3d3746", "#605867", "#878090", "#b0aab6", "#dcd8e0"] },
   };
   // How much canvas a body needs
-  const FRAME = { warden: { W: 300, H: 230, OX: 140, OY: 196 }, alpha: { W: 250, H: 160, OX: 122, OY: 132 } }, SMALL = { W, H, OX, OY };
+  const FRAME = { warden: { W: 300, H: 230, OX: 140, OY: 196 }, alpha: { W: 250, H: 160, OX: 122, OY: 132 }, whisperer: { W: 440, H: 284, OX: 160, OY: 262 } }, SMALL = { W, H, OX, OY };
   const frame = (kind) => FRAME[kind] || SMALL;
   const HERO = { torso: 21, neck: 13, jut: 0, thigh: 17, shin: 15, arm: 12, fore: 11, blade: 36 };
   const SOLDIER = { torso: 25, neck: 10, jut: 4, thigh: 18, shin: 16, arm: 14, fore: 13, blade: 52 };
@@ -261,26 +261,18 @@ SW.actors = (() => {
     limb([ch[0] + 1, ch[1] + 2], p.ax, p.ay, 14, 14, 1, false);
   }
 
-  /* ---- the Mourner: a veil with nothing under it, carrying a cage of light ---- */
-  function drawMourner(b, o) {
-    const t = o.clock, s = o.state, up = s === "invoke" ? clamp(o.t / 0.5) * clamp((1.35 - o.t) / 0.3) : 0, hit = s === "hurt" ? 1 - clamp(o.t / 0.38) : 0, fall = s === "die" ? clamp(o.t / 0.9) : 0;
-    const y0 = -13 - Math.sin(t * 1.7) * 3 + fall * 8, ln = clamp(o.vx * o.face * 0.05, -5, 5) - hit * 7, veil = { ramp: ["#07060d", "#12101e", "#201c33", "#332e4c", "#4e486b", "#77709a"], base: 0.42, bevel: 7, gain: 0.55 };
-    const P = (x, y) => [x + ln * (-y / 60), y + y0], w = (i) => Math.sin(t * 3.1 + i * 1.7) * 2.6;
-    // the train of the veil, torn into strips
-    for (let i = -3; i <= 3; i++) { const x = i * 4.4, l = 7 + ((i * 5 + 21) % 7) * 1.5; b.shape([P(x - 3.4, -20), P(x + 3.4, -20), P(x + 2.4 - o.vx * o.face * 0.06 + w(i), -6 + l * 0.4), [...P(x - o.vx * o.face * 0.12 + w(i + 1), l), 1], P(x - 2.6 - o.vx * o.face * 0.06 + w(i), -6 + l * 0.3)], { ...veil, base: 0.3 + (i & 1) * 0.08, bevel: 3 }); }
-    const arm = (sx, hx, hy, far) => { const S = P(sx, -46), H = P(hx, hy), E = [(S[0] + H[0]) / 2 - 2, (S[1] + H[1]) / 2 + 6 - up * 6]; b.limb(S, E, 4, 4.6, { ...veil, base: far ? 0.26 : 0.4, bevel: 3 }).limb(E, H, 4.6, 5.4, { ...veil, base: far ? 0.24 : 0.36, bevel: 3 }); for (const q of [-2, 0, 2]) b.line([H, [H[0] + 5 + (q ? 0 : 1), H[1] + 2 + q - up * 4]], C.bone[far ? 3 : 5]); return H; };
-    arm(3, 13 + up * 3, -30 - up * 36, true);
-    b.shape([P(-10, -20), P(-11, -38), P(-7, -50), P(0, -54), P(7, -50), P(11, -38), P(11, -20), P(6, -14), P(-6, -14)], { ...veil, folds: [-6, -1, 5].map((x, i) => [[P(x * 0.5, -50), P(x, -34), P(x * 1.3 + w(i) * 0.4, -16)], 1.5, i === 1 ? 0.16 : -0.24]) });
-    b.shape([P(-9, -48), P(-10, -60), P(-5, -71), P(2, -74), P(9, -68), P(12, -58), P(9, -47), P(0, -43)], { ...veil, base: 0.46 });
-    b.shape([P(1, -66), P(9, -64), P(10, -55), P(6, -48), P(1, -52)], { ramp: ["#020104", "#090512"], base: 0.4 });
-    if (!fall) for (const x of [4, 8]) b.line([P(x, -60), P(x, -57)], up ? "#ffffff" : "#9fd8ff").line([P(x, -56), P(x, -50 + (x & 4))], up ? "#9fd8ff" : "#3a6a9c"); // it weeps light
-    const H = arm(-4, 13 + up * 4, -26 - up * 40, false), sw = Math.sin(t * 2.2) * 2 * (1 - up), g = [H[0] + 5 + sw, H[1] + 13];
-    b.line([[H[0] + 3, H[1] + 2], [g[0], g[1] - 7]], C.iron[3]);
-    b.shape([[g[0] - 5, g[1] - 5, 1], [g[0], g[1] - 9, 1], [g[0] + 5, g[1] - 5, 1]], { ramp: C.iron, base: 0.4, bevel: 2 });
-    const rr = 3.4 + up * 3.4; for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) { const d = Math.hypot(x, y) + noise(x + 9, y + t * 7) * 1.6; if (d < rr) b.dot(g[0] + x, g[1] + y + 1, d < rr * 0.45 ? "#ffffff" : d < rr * 0.75 ? "#a8e4ff" : "#3f86c8"); }
-    for (const x of [-4, 0, 4]) b.line([[g[0] + x, g[1] - 5], [g[0] + x, g[1] + 6]], C.iron[1]);
-    b.line([[g[0] - 5, g[1] + 6], [g[0] + 5, g[1] + 6]], C.iron[3]);
-    return [g[0], g[1]];
+  /* ---- the Wisp: a torn hood with nothing inside but a cold light. The rules still call it the mourner ---- */
+  function drawMourner(b, o) { // returns where its light burns, which is where its slow lights come from
+    const t = o.clock, s = o.state, up = s === "invoke" ? clamp(o.t / 0.5) * clamp((1.35 - o.t) / 0.3) : 0, hit = s === "hurt" ? 1 - clamp(o.t / 0.38) : 0, fall = s === "die" ? clamp((o.t - 0.35) / 0.7) : 0;
+    const v = o.vx * o.face, y0 = -12 - Math.sin(t * 1.7) * 3 - up * 4 + fall * 12, ln = clamp(v * 0.05, -5, 5) - hit * 7, rag = { ramp: ["#04090d", "#0b1a21", "#152c34", "#22424a", "#386468", "#6d9c96", "#a9d0c4"], base: 0.44, bevel: 7, gain: 0.6, grain: 0.08 };
+    const P = (x, y) => [x + ln * (-y / 60), y * (1 - fall * 0.62) + y0], w = (i) => Math.sin(t * 2.7 + i * 1.7) * 2.8;
+    for (let i = -4; i <= 4; i++) { const x = i * 6, l = 3 + ((i * 7 + 37) % 11) * 1.5, d = v * 0.1; b.shape([P(x - 5, -30), P(x + 5, -30), P(x + 3.4 - d * 0.5 + w(i), -10 + l * 0.4), [...P(x - 1 - d + w(i + 1), l), 1], P(x - 4 - d * 0.5 + w(i), -12 + l * 0.3)], { ...rag, base: 0.3 + (i & 1) * 0.1, bevel: 3 }); } // the hem, torn to strips
+    b.shape([P(-9, -47), P(-20, -36), P(-28, -26), P(-30 - v * 0.08 + w(1), -6, 1), P(-24, -14), P(-14, -18), P(0, -15), P(14, -18), P(24, -15), P(29 - v * 0.05 + w(4), -9, 1), P(27, -26), P(19, -36), P(10, -47)], { ...rag, folds: [-15, -5, 7, 17].map((x, i) => [[P(x * 0.5, -46), P(x, -32), P(x * 1.25 + w(i) * 0.4, -16)], 1.5, i % 2 ? 0.14 : -0.26]) });
+    b.shape([P(-13, -46), P(-15, -60), P(-10, -73), P(-1, -80), P(8, -83 - up * 3), P(21, -82 - up * 3, 1), P(10, -77), P(15, -66), P(15, -53), P(10, -44), P(-6, -42)], { ...rag, base: 0.5, folds: [[[P(-8, -73), P(-12, -58), P(-9, -46)], 1.6, -0.24]] }); // the hood, its point blown over
+    b.shape([P(1, -74), P(9, -69), P(11, -58), P(7, -48), P(0, -45), P(-7, -50), P(-9, -60), P(-6, -70)], { ramp: ["#010206", "#04070f"], base: 0.4, gain: 0 });
+    const g = P(1.5, -59), low = s === "die" ? (o.t < 0.35 ? (Math.sin(o.t * 70) > 0 ? 1 : 0.3) : clamp(1 - fall * 1.6)) : 1, r = (6 + up * 3 + Math.sin(t * 9) * 0.5) * low;
+    for (let y = -14; y <= 10; y++) for (let x = -7; x <= 7; x++) { const d = Math.abs(x) * (y < 0 ? 1.35 - y * 0.05 : 1.2) + Math.abs(y) * (y < 0 ? 0.6 : 0.95) + (noise(x + 9, y + t * 7) - 0.5) * 2.2; if (d < r) b.dot(g[0] + x, g[1] + y, d < r * 0.34 ? "#ffffff" : d < r * 0.66 ? "#9df3ea" : "#2f9aa4"); }
+    return g;
   }
 
   /* ---- finishing: outline, light on the edges, hit flash, falling to ash ---- */
