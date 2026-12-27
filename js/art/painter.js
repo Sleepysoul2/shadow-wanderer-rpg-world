@@ -90,9 +90,27 @@ SW.paint = (() => {
     solid(x, y) {
       return x >= 0 && y >= 0 && x < this.w && y < this.h && this.data[(y * this.w + x) * 4 + 3] > 0;
     }
-    ramp(x, y, ramp, v, dither = 1) {
+    ramp(x, y, ramp, v, dither = 1, alpha = 1) {
       const n = ramp.length;
-      this.px(x, y, ramp[clamp(Math.floor(v * n + bayer(x, y) * dither), 0, n - 1)]);
+      this.px(x, y, ramp[clamp(Math.floor(v * n + bayer(x, y) * dither), 0, n - 1)], alpha);
+    }
+    /* Colored light falling on what is already painted. Bright surfaces catch more of it.
+       lights: [{ x, y, r, color, k, flat }]; flat < 1 widens the pool, for light lying on a floor */
+    light(lights) {
+      const L = lights.map((l) => ({ flat: 1, ...l, c: rgb(l.color) })), d = this.data;
+      for (const { x: lx, y: ly, r, c, k, flat } of L) {
+        const y0 = Math.max(0, Math.floor(ly - r * flat)), y1 = Math.min(this.h, ly + r * flat);
+        for (let y = y0; y < y1; y++) for (let x = Math.max(0, Math.floor(lx - r)); x < Math.min(this.w, lx + r); x++) {
+          const i = (y * this.w + x) * 4;
+          if (!d[i + 3]) continue;
+          const f = 1 - Math.hypot(x - lx, (y - ly) / flat) / r;
+          if (f <= 0) continue;
+          const lum = (d[i] + d[i + 1] + d[i + 2]) / 400;
+          const a = (Math.floor(f * f * 12 + bayer(x, y) * 0.9 + 0.5) / 12) * k * (0.18 + lum * 1.5);
+          for (let q = 0; q < 3; q++) d[i + q] += c[q] * a;
+        }
+      }
+      return this;
     }
     toWorld(pts, closed) {
       const c = curve(pts, closed);
@@ -161,7 +179,7 @@ SW.paint = (() => {
           }
           if (grain) v += (hash(wx, wy) - 0.5) * grain;
         }
-        this.ramp(wx, wy, ramp, v, dither);
+        this.ramp(wx, wy, ramp, v, dither, o.alpha);
       }
       return this;
     }
@@ -212,19 +230,23 @@ SW.paint = (() => {
 })();
 
 SW.ramps = {
-  steel: ["#0a0913", "#15162a", "#262a43", "#40476a", "#687196", "#9ba6c6", "#d8e1f3"],
+  steel: ["#07070f", "#10111f", "#1b1e34", "#2b304f", "#424a70", "#626c95", "#8b96bb", "#b9c3df", "#ebf0fc"],
   gold: ["#1d1009", "#432510", "#784817", "#b07b2b", "#dcae50", "#f6dd90", "#fff7d6"],
+  bone: ["#120c18", "#2a2033", "#4d4055", "#7d6f80", "#b3a6ab", "#e6dcd6"],
+  feather: ["#040308", "#0a0812", "#14101f", "#211a33", "#342a4e", "#54467a"],
+  crystal: ["#12062c", "#280c62", "#4517a0", "#6b2ce0", "#9a5cff", "#c9a0ff", "#f3e6ff"],
+  vine: ["#070810", "#0f141c", "#182428", "#243a36", "#385648"],
   mail: ["#08070f", "#11111d", "#1d1e30", "#2e3148", "#474c68"],
   leather: ["#0d0709", "#1f1214", "#38201f", "#55332b", "#7a4c3b"],
   shadowCloth: ["#06040c", "#0d0a17", "#171226", "#241c39", "#352a52"],
-  stone: ["#06060c", "#0d0d18", "#161726", "#222437", "#32364b", "#484d64", "#656b84"],
+  stone: ["#06050d", "#0d0b1a", "#161429", "#22203a", "#312f4e", "#454363", "#5f5d7e", "#83819f"],
 };
 // Cloak dyes sold in the Bazaar
 SW.cloaks = {
-  violet: ["#08040f", "#130a22", "#21113a", "#341b57", "#4d2a7c", "#7044a8"],
-  crimson: ["#0d0306", "#21060e", "#3d0b18", "#5f1224", "#8a2033", "#bb3f49"],
-  midnight: ["#03060f", "#081022", "#0e1d3b", "#163058", "#24497d", "#3f6fa8"],
-  ashen: ["#08080c", "#14151b", "#24262e", "#3a3d48", "#595d6b", "#858a99"],
+  violet: ["#07030e", "#10081e", "#1c0f33", "#2c174d", "#40236c", "#5b3591", "#8152bd"],
+  crimson: ["#0b0205", "#1c050c", "#340a16", "#520f20", "#75192c", "#a02c3c", "#cf5353"],
+  midnight: ["#02050d", "#070e1e", "#0c1933", "#13294d", "#1e3e6d", "#305b94", "#5288bf"],
+  ashen: ["#07070b", "#111217", "#1e2027", "#30333d", "#494d59", "#6b707f", "#999eac"],
 };
 SW.spirits = {
   violet: { ramp: ["#0c0420", "#1b0a42", "#34137a", "#5a25b8", "#8b4cec", "#bd8cff", "#eedcff"], glow: "#8a45ff", eye: "#ffffff" },

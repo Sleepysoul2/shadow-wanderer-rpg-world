@@ -16,8 +16,28 @@ SW.dom = (() => {
     return el;
   }
   const icon = (name, size = 24) => h("img.px", { src: SW.icons.url(name), width: size, height: size, alt: "" });
-  const bar = (value, max, label, cls = "") => h("div.bar" + cls, { role: "progressbar", "aria-valuenow": value, "aria-valuemin": 0, "aria-valuemax": max, "aria-label": label }, h("i", { style: `width:${Math.min(100, (value / max) * 100)}%` }));
   const num = (n) => n.toLocaleString();
+  const was = {}; // last shown bars and totals, so they grow from there
+  function bar(value, max, label) {
+    const to = Math.min(100, (value / max) * 100), from = was[label] <= to ? was[label] : 0, fill = h("i", { style: `width:${label in was ? from : to}%` });
+    was[label] = to;
+    if (from !== to) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = to + "%"; }));
+    return h("div.bar", { role: "progressbar", "aria-valuenow": value, "aria-valuemin": 0, "aria-valuemax": max, "aria-label": label }, fill);
+  }
+  // A total that counts up to its new value
+  function tally(name, value) {
+    const from = was[name] ?? value, el = h("b", {}, num(value)), start = performance.now();
+    was[name] = value;
+    if (from === value || document.body.classList.contains("calm")) return el;
+    const step = (now) => {
+      const k = Math.min(1, Math.max(0, (now - start - 700) / 900));
+      el.textContent = num(Math.round(from + (value - from) * k));
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    el.textContent = num(from);
+    requestAnimationFrame(step);
+    return el;
+  }
 
   function toast(text, iconName, big) {
     const el = h("div.toast" + (big ? ".big" : ""), {}, iconName && icon(iconName, 48), h("span", {}, text));
@@ -50,5 +70,5 @@ SW.dom = (() => {
     dlg.showModal();
   }
 
-  return { $, h, icon, bar, num, toast, form };
+  return { $, h, icon, bar, num, tally, toast, form };
 })();

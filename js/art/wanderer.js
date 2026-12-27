@@ -1,178 +1,229 @@
-/* The Shadow Wanderer, painted at 160 x 184 pixels. Ground line: y = 176. */
+/* The Shadow Wanderer, painted at 228 x 208 pixels. Shapes use a 160-wide sheet that is
+   shifted by (OX, OY), leaving room for the cloak to blow. Feet stand at GROUND. */
 SW.wanderer = (() => {
-  const W = 160, H = 184, GROUND = 176, FRAMES = 16;
+  const W = 228, H = 208, OX = 20, OY = 12, FRAMES = 24, SURGE = 12;
   const R = SW.ramps, C = 80;
+  const tall = (y) => (y > 92 ? 92 + (y - 92) * 1.13 : y); // longer legs than the sheet
+  const GROUND = Math.round(tall(176)) + OY;
   const flip = (pts) => pts.map(([x, y, s]) => [2 * C - x, y, s]);
 
-  function frame(i, cloak) {
-    const p = new SW.paint.Painter(W, H), phase = (i / FRAMES) * Math.PI * 2;
-    const breath = Math.round(0.5 - 0.5 * Math.cos(phase));
-    const body = (x, y) => [x, y - (y < 98 ? breath : 0)];
+  /* t: 0..1 through the idle loop. surge: 0..1, how hard magic is lifting the cloak. */
+  function paint(t, cloak, surge = 0) {
+    const p = new SW.paint.Painter(W, H), ph = t * Math.PI * 2;
+    // breathing: head, shoulders and waist rise a little after one another
+    const lift = (y) => (y < 104 ? (1 - Math.max(0, y - 60) / 70) * (1 + surge) * (0.9 - 0.9 * Math.cos(ph - y * 0.012)) : 0);
+    const body = (x, y) => [x + OX, tall(y) + OY - lift(y)];
     const cloth = (x, y) => {
-      const k = Math.max(0, (y - 70) / 100);
-      return [x + Math.sin(phase - y * 0.045 + (x > C ? 0.7 : 0)) * 4.2 * k * k, y - (y < 98 ? breath : 0)];
+      const k = Math.max(0, (y - 64) / 110), side = (x - C) / 50;
+      const sway = Math.sin(ph - y * 0.05 + side * 0.9) * 4.6 * k * k + Math.sin(ph * 2 - y * 0.09 - side * 2) * 1.6 * k * k;
+      return [x + OX + sway + 7 * k * k + side * surge * 24 * k, tall(y) + OY - lift(y) - surge * 20 * k * k * Math.abs(side) + Math.sin(ph * 2 + x * 0.12) * 1.1 * k * k];
     };
     const both = (pts, o) => { p.shape(pts, o); p.shape(flip(pts), o); };
-    const trim = (pts, hi = R.gold[4], lo = R.gold[2]) => {
+    const trim = (pts, hi = R.gold[4], lo = R.gold[1]) => {
       p.line(pts.map(([x, y, s]) => [x, y + 1, s]), lo, { inside: true });
       p.line(pts, hi, { inside: true });
     };
+    const gem = (x, y, r, ramp = R.crystal) => {
+      p.shape([[x, y - r - 2, 1], [x - r - 2, y, 1], [x, y + r + 2, 1], [x + r + 2, y, 1]], { ramp: R.gold, base: 0.5, bevel: 2, gain: 0.6 });
+      p.shape([[x, y - r, 1], [x - r, y, 1], [x, y + r, 1], [x + r, y, 1]], { ramp, base: 0.6, bevel: 2, gain: 0.7 });
+    };
+    const steel = (base, bevel = 6, folds = []) => ({ ramp: R.steel, base, bevel, gain: 0.66, folds, dither: 0.6 });
 
-    /* ---- cloak, behind the body ---- */
+    /* ---- scarf ends streaming behind ---- */
+    const stream = (y0, len, th, off, drop) => {
+      const top = [], bot = [];
+      for (let i = 0; i <= 8; i++) {
+        const k = i / 8, x = 98 + k * len * (1 + surge * 0.3), y = y0 + k * drop * (1 - surge * 0.8) + Math.sin(ph - k * 6 + off) * 11 * k + Math.sin(ph * 2 - k * 8 + off) * 2.5 * k;
+        top.push([x, y - th * (1 - k * 0.75)]);
+        bot.unshift([x - (i === 8 ? 5 : 0), y + th * (1 - k * 0.55), i === 8 ? 1 : 0]);
+      }
+      p.warp = body;
+      p.shape([...top, ...bot], { ramp: cloak, base: 0.46, bevel: 4, gain: 0.5, folds: [[top.map(([x, y], i) => [x, y + th * 0.9 * (1 - i / 12)]), 2, -0.22]] });
+      p.line(top.map(([x, y]) => [x, y + 1]), R.gold[3], { inside: true });
+    };
+    stream(58, 72, 9, 0, 16);
+    stream(66, 58, 7, 1.7, 44);
+
+    /* ---- cloak: outside, then the lighter lining, then torn edges ---- */
     p.warp = cloth;
-    p.shape([[58, 58], [46, 80], [37, 112], [30, 146], [25, 169, 1], [33, 164, 1], [37, 172, 1], [45, 165, 1], [51, 174, 1], [60, 166, 1], [70, 171, 1], [80, 165, 1],
-      [91, 172, 1], [99, 166, 1], [108, 174, 1], [115, 165, 1], [122, 171, 1], [127, 163, 1], [136, 168, 1], [130, 144], [123, 112], [114, 80], [102, 58]], {
-      ramp: cloak, base: 0.36, gain: 0.3, bevel: 12, grad: [0.08, -0.12],
+    p.shape([[58, 54], [44, 76], [33, 108], [25, 142], [17, 168, 1], [25, 161, 1], [29, 173, 1], [36, 164, 1], [44, 177, 1], [52, 166, 1], [61, 174, 1], [70, 166, 1], [80, 172, 1],
+      [90, 165, 1], [99, 175, 1], [107, 166, 1], [116, 178, 1], [124, 166, 1], [131, 174, 1], [135, 163, 1], [145, 169, 1], [138, 142], [128, 108], [116, 76], [102, 54]], {
+      ramp: cloak, base: 0.42, gain: 0.34, bevel: 13, grad: [0.08, -0.1], dither: 0.7,
       folds: [
-        [[[52, 74], [43, 112], [35, 164]], 5, 0.28], [[[56, 82], [49, 120], [44, 164]], 4, -0.3], [[[58, 96], [55, 130], [52, 170]], 4, 0.22],
-        [[[108, 74], [117, 112], [127, 162]], 4, 0.2], [[[104, 84], [111, 120], [117, 164]], 4, -0.3], [[[102, 96], [105, 130], [109, 170]], 4, 0.2],
-        [[[80, 90], [80, 168]], 26, -0.35],
+        [[[50, 70], [40, 108], [28, 160]], 5, 0.3], [[[54, 78], [45, 118], [38, 162]], 3.5, -0.34], [[[58, 88], [52, 128], [47, 172]], 3.5, 0.26], [[[60, 100], [58, 134], [57, 170]], 3, -0.26],
+        [[[110, 70], [122, 108], [136, 160]], 5, 0.26], [[[106, 80], [115, 120], [124, 164]], 3.5, -0.34], [[[102, 92], [108, 130], [114, 172]], 3.5, 0.24], [[[99, 104], [102, 134], [103, 168]], 3, -0.26],
+        [[[80, 90], [80, 168]], 24, -0.34],
       ],
     });
+    trim([[45, 76], [34, 108], [26, 142], [20, 162]], R.gold[3]);
+    trim([[115, 76], [127, 108], [137, 142], [142, 163]], R.gold[2]);
+    for (const [x, y] of [[36, 146], [49, 152], [118, 148], [129, 154], [110, 160]]) p.shape([[x, y - 4, 1], [x - 1.6, y + 1], [x, y + 5, 1], [x + 1.6, y]], { ramp: ["#040209", "#07040f"], base: 0.4 }); // tears
 
     /* ---- legs ---- */
     p.warp = body;
-    const leg = [[64, 104], [62, 120], [63, 134], [65, 150], [77, 150], [78, 132], [79, 104]];
-    both(leg, { ramp: R.mail, base: 0.42, bevel: 7, gain: 0.5, grain: 0.35 });
-    // greaves
-    both([[63, 131], [61, 142], [63, 157], [65, 165], [76, 165], [78, 154], [78, 141], [76, 131], [70, 128, 1]], {
-      ramp: R.steel, base: 0.4, bevel: 6, gain: 0.62, folds: [[[[70, 130], [70, 163]], 2, 0.3], [[[74, 134], [75, 162]], 2, -0.2]] });
-    both([[62, 124], [61, 131], [66, 137], [70, 139, 1], [75, 137], [79, 131], [78, 124], [70, 120, 1]], { ramp: R.steel, base: 0.52, bevel: 5, gain: 0.6 });
-    // sabatons
-    both([[64, 162], [59, 169], [56, 175, 1], [76, 176, 1], [77, 162]], {
-      ramp: R.steel, base: 0.36, bevel: 5, gain: 0.6, folds: [[[[60, 168], [77, 168]], 1.5, -0.35], [[[58, 172], [77, 172]], 1.5, -0.35]] });
+    both([[64, 104], [61, 120], [63, 134], [65, 150], [77, 150], [78, 132], [79, 104]], { ramp: R.mail, base: 0.44, bevel: 7, gain: 0.5, grain: 0.4 });
+    both([[62, 131], [60, 143], [62, 156], [64, 166], [76, 166], [78, 154], [78, 141], [76, 131], [70, 127, 1]], steel(0.42, 6, [[[[70, 130], [70, 164]], 1.8, 0.34], [[[74, 134], [75, 162]], 2, -0.24], [[[62, 148], [70, 152], [78, 148]], 1.2, -0.4], [[[63, 157], [70, 161], [77, 157]], 1.2, -0.4]]));
+    both([[60, 123], [59, 131], [64, 138], [70, 142, 1], [76, 138], [80, 131], [79, 123], [70, 117, 1]], steel(0.52, 5));
+    both([[60, 128, 1], [54, 124, 1], [58, 132, 1]], steel(0.5, 2)); // knee fins
+    both([[64, 163], [59, 169], [54, 176, 1], [77, 177, 1], [77, 163]], steel(0.4, 5, [[[[60, 168], [77, 167]], 1.3, -0.4], [[[57, 172], [77, 171]], 1.3, -0.4]]));
     for (const f of [(q) => q, flip]) {
-      trim(f([[62, 131], [66, 136], [70, 138, 1], [75, 136], [78, 131]]));
-      trim(f([[64, 163], [70, 160, 1], [77, 163]]));
+      trim(f([[60, 131], [64, 137], [70, 141, 1], [76, 137], [79, 131]]));
+      trim(f([[64, 164], [70, 160, 1], [77, 164]]));
+      trim(f([[62, 146], [70, 150, 1], [78, 146]]), R.gold[3]);
       const [[gx, gy]] = f([[70, 130]]);
-      p.dot(gx, gy, R.gold[5]).dot(gx - 1, gy, R.gold[3]).dot(gx, gy + 1, R.gold[3]);
+      gem(gx, gy, 1.6);
     }
 
     /* ---- tabard and tassets ---- */
-    p.warp = cloth;
-    p.shape([[66, 92, 1], [63, 118], [62, 143, 1], [67, 140, 1], [71, 149, 1], [76, 143, 1], [80, 153, 1], [85, 143, 1], [89, 149, 1], [93, 140, 1], [98, 143, 1], [97, 118], [94, 92, 1]], {
-      ramp: cloak, base: 0.5, bevel: 5, gain: 0.35, grad: [0.05, -0.18],
-      folds: [[[[70, 98], [67, 140]], 3, -0.24], [[[90, 98], [93, 140]], 3, -0.24], [[[75, 104], [74, 142]], 2.5, 0.18], [[[86, 104], [87, 142]], 2.5, 0.14]] });
-    trim([[65, 97, 1], [64, 118], [63, 139]], R.gold[3], R.gold[1]);
-    trim([[95, 97, 1], [96, 118], [97, 139]], R.gold[3], R.gold[1]);
-    // embroidered crescent and eye
-    p.shape([[84, 106, 1], [77, 109], [75, 116], [78, 123], [85, 125, 1], [80, 121], [79, 115], [80, 110]], { ramp: R.gold, base: 0.55, bevel: 2, gain: 0.5 });
-    p.shape([[80, 128, 1], [77, 134, 1], [80, 141, 1], [83, 134, 1]], { ramp: R.gold, base: 0.5, bevel: 3, gain: 0.6 });
-    p.dot(84, 115, R.gold[5]).dot(84, 114, R.gold[3]).dot(84, 116, R.gold[3]).dot(83, 115, R.gold[3]).dot(85, 115, R.gold[3]);
+    p.warp = (x, y) => { const [a, b] = cloth(x, y), k = Math.max(0, (y - 92) / 60); return [x + OX + (a - x - OX) * 0.55 * k, b]; };
+    p.shape([[66, 92, 1], [62, 118], [60, 144, 1], [65, 140, 1], [69, 151, 1], [74, 144, 1], [80, 157, 1], [86, 144, 1], [91, 151, 1], [95, 140, 1], [100, 144, 1], [98, 118], [94, 92, 1]], {
+      ramp: cloak, base: 0.56, bevel: 5, gain: 0.36, grad: [0.05, -0.16],
+      folds: [[[[70, 98], [66, 142]], 2.6, -0.28], [[[90, 98], [94, 142]], 2.6, -0.28], [[[75, 104], [73, 146]], 2.2, 0.2], [[[86, 104], [87, 146]], 2.2, 0.16]] });
+    trim([[65, 97, 1], [63, 118], [62, 141]], R.gold[3]);
+    trim([[95, 97, 1], [97, 118], [98, 141]], R.gold[3]);
+    p.shape([[84, 105, 1], [76, 108], [73, 116], [76, 125], [84, 128, 1], [79, 123], [78, 116], [79, 110]], { ramp: R.gold, base: 0.58, bevel: 2, gain: 0.5 });
+    gem(85, 116, 1.6);
+    p.shape([[80, 131, 1], [77, 138, 1], [80, 148, 1], [83, 138, 1]], { ramp: R.gold, base: 0.52, bevel: 3, gain: 0.6 });
     p.warp = body;
-    both([[61, 90, 1], [55, 104], [54, 117, 1], [62, 121, 1], [69, 114, 1], [71, 92, 1]], {
-      ramp: R.steel, base: 0.38, bevel: 5, gain: 0.55, folds: [[[[56, 101], [71, 104]], 1.6, -0.45], [[[54, 110], [70, 112]], 1.6, -0.45]] });
-    trim([[54, 116, 1], [62, 120, 1], [69, 113, 1]]);
-    trim(flip([[54, 116, 1], [62, 120, 1], [69, 113, 1]]));
+    const tasset = [[62, 90, 1], [53, 103], [50, 119, 1], [59, 125, 1], [69, 116, 1], [72, 92, 1]];
+    both(tasset, steel(0.42, 5, [[[[54, 101], [71, 104]], 1.4, -0.5], [[[51, 111], [70, 113]], 1.4, -0.5]]));
+    for (const f of [(q) => q, flip]) {
+      trim(f([[51, 118, 1], [59, 124, 1], [69, 115, 1]]));
+      trim(f([[55, 101], [63, 105], [71, 103]]), R.gold[3]);
+      trim(f([[53, 110], [61, 115], [70, 112]]), R.gold[3]);
+    }
 
     /* ---- torso ---- */
-    p.shape([[60, 56], [59, 72], [63, 90, 1], [97, 90, 1], [101, 72], [100, 56]], { ramp: R.mail, base: 0.42, bevel: 8, gain: 0.45, grain: 0.4 });
-    p.shape([[61, 56], [60, 68], [64, 80], [73, 86], [80, 89, 1], [87, 86], [96, 80], [100, 68], [99, 56]], {
-      ramp: R.steel, base: 0.42, bevel: 9, gain: 0.6,
-      folds: [[[[80, 58], [80, 88]], 2, 0.3], [[[83, 60], [83, 86]], 2.5, -0.25], [[[62, 73], [72, 79], [80, 80]], 1.8, -0.35], [[[98, 73], [88, 79], [80, 80]], 1.8, -0.35]] });
-    trim([[62, 74], [70, 80], [80, 83, 1], [90, 80], [98, 74]]);
-    trim([[66, 60], [72, 69], [80, 73, 1], [88, 69], [94, 60]], R.gold[3], R.gold[1]);
-    // belts
-    p.shape([[61, 88, 1], [61, 95, 1], [99, 95, 1], [99, 88, 1]], { ramp: R.leather, base: 0.5, bevel: 3, gain: 0.4 });
-    trim([[61, 88, 1], [99, 88, 1]], R.gold[3], R.leather[2]);
-    p.shape([[74, 86, 1], [72, 92], [75, 98, 1], [85, 98, 1], [88, 92], [86, 86, 1]], { ramp: R.gold, base: 0.45, bevel: 4, gain: 0.6 });
-    p.shape([[80, 88, 1], [77, 92, 1], [80, 96, 1], [83, 92, 1]], { ramp: cloak, base: 0.8, bevel: 3, gain: 0.5 });
-    p.shape([[91, 95], [90, 102], [97, 104], [100, 96]], { ramp: R.leather, base: 0.5, bevel: 3 });
-    p.dot(95, 98, R.gold[4]).dot(95, 99, R.gold[2]);
+    p.shape([[60, 56], [59, 72], [63, 91, 1], [97, 91, 1], [101, 72], [100, 56]], { ramp: R.mail, base: 0.42, bevel: 8, gain: 0.45, grain: 0.4 });
+    for (const y of [85, 80]) p.shape([[63, y - 4, 1], [64, y + 4], [80, y + 9, 1], [96, y + 4], [97, y - 4, 1]], steel(0.4, 4));
+    p.shape([[60, 56], [59, 67], [63, 77], [71, 82], [80, 85, 1], [89, 82], [97, 77], [101, 67], [100, 56]], steel(0.46, 9,
+      [[[[80, 58], [80, 84]], 1.8, 0.34], [[[83, 60], [83, 82]], 2.4, -0.24], [[[62, 71], [71, 76], [78, 77]], 1.4, -0.32], [[[98, 71], [89, 76], [82, 77]], 1.4, -0.32]]));
+    trim([[63, 77], [71, 82], [80, 85, 1], [89, 82], [97, 77]]);
+    trim([[64, 86], [80, 92, 1], [96, 86]], R.gold[3]);
+    for (const f of [(q) => q, flip]) { // engraved scrolls
+      p.line(f([[64, 64], [68, 70], [74, 71], [75, 67], [71, 66]]), R.gold[3], { inside: true });
+      p.line(f([[66, 74], [72, 77], [77, 75]]), R.gold[2], { inside: true });
+    }
+    p.shape([[60, 89, 1], [60, 97, 1], [100, 97, 1], [100, 89, 1]], { ramp: R.leather, base: 0.52, bevel: 3, gain: 0.45 });
+    trim([[60, 89, 1], [100, 89, 1]], R.gold[3], R.leather[2]);
+    for (const x of [63, 67, 92, 96]) p.dot(x, 93, R.gold[4]).dot(x, 94, R.gold[2]);
+    p.shape([[73, 86, 1], [71, 93], [74, 100, 1], [86, 100, 1], [89, 93], [87, 86, 1]], { ramp: R.gold, base: 0.45, bevel: 4, gain: 0.62 });
+    p.shape([[80, 88, 1], [76, 93, 1], [80, 98, 1], [84, 93, 1]], { ramp: R.crystal, base: 0.58, bevel: 3, gain: 0.6 });
+    p.shape([[92, 96], [90, 104], [94, 108], [100, 106], [101, 97]], { ramp: R.leather, base: 0.56, bevel: 4, gain: 0.6 });
+    p.line([[91, 100], [100, 100]], R.leather[1], { inside: true }).dot(96, 101, R.gold[5]).dot(96, 102, R.gold[3]);
+    trim([[66, 97], [61, 103], [66, 108], [73, 103]], R.steel[6], R.steel[2]); // belt chain
 
     /* ---- arms ---- */
-    // his right arm (left on screen) reaches out to the sword grip
-    p.shape([[52, 64], [45, 76], [42, 86], [49, 90], [56, 80], [61, 68]], { ramp: R.mail, base: 0.45, bevel: 6, gain: 0.5, grain: 0.35 });
-    p.shape([[44, 82], [36, 88], [30, 95], [34, 102], [43, 98], [51, 90], [51, 84]], {
-      ramp: R.steel, base: 0.44, bevel: 5, gain: 0.62, folds: [[[[37, 87], [41, 98]], 1.5, -0.4]] });
-    trim([[44, 82], [47, 88], [50, 91]]);
-    // his left arm hangs, palm open with a flame of void magic
-    p.shape([[108, 64], [115, 76], [118, 88], [111, 90], [104, 80], [100, 68]], { ramp: R.mail, base: 0.36, bevel: 6, gain: 0.5, grain: 0.35 });
-    p.shape([[112, 82], [119, 84], [124, 94], [126, 103], [118, 106], [112, 98], [109, 88]], {
-      ramp: R.steel, base: 0.38, bevel: 5, gain: 0.6, folds: [[[[112, 94], [123, 90]], 1.5, -0.35]] });
-    trim([[110, 87], [115, 85], [119, 84]]);
-    p.shape([[117, 103], [117, 110], [121, 114], [126, 115], [131, 112], [130, 108], [127, 103]], { ramp: R.mail, base: 0.55, bevel: 4, gain: 0.55 });
-    p.line([[120, 113], [122, 118]], R.mail[3]).line([[123, 114], [126, 119]], R.mail[3]).line([[127, 113], [130, 117]], R.mail[2]);
+    p.shape([[52, 64], [45, 76], [41, 87], [49, 91], [56, 80], [61, 68]], { ramp: R.mail, base: 0.46, bevel: 6, gain: 0.5, grain: 0.35 });
+    p.shape([[44, 81], [35, 87], [28, 95], [33, 103], [43, 99], [52, 91], [52, 84]], steel(0.48, 5, [[[[36, 87], [41, 99]], 1.3, -0.42], [[[31, 92], [36, 102]], 1.3, -0.42]]));
+    p.shape([[47, 80, 1], [40, 74, 1], [42, 85, 1]], steel(0.55, 2)); // elbow spike
+    trim([[44, 81], [48, 87], [52, 91]]);
+    trim([[29, 95], [32, 99], [34, 103]], R.gold[3]);
+    const palm = -surge * 14;
+    p.shape([[108, 64], [115, 76], [119, 88 + palm * 0.3], [111, 91 + palm * 0.3], [104, 80], [100, 68]], { ramp: R.mail, base: 0.4, bevel: 6, gain: 0.5, grain: 0.35 });
+    p.shape([[111, 81], [120, 83 + palm * 0.3], [126, 93 + palm * 0.6], [128, 104 + palm], [118, 107 + palm], [111, 98 + palm * 0.6], [108, 88]], steel(0.44, 5, [[[[111, 93 + palm * 0.5], [125, 90 + palm * 0.5]], 1.3, -0.38], [[[115, 101 + palm * 0.8], [128, 98 + palm * 0.8]], 1.3, -0.38]]));
+    p.shape([[116, 80, 1], [124, 74, 1], [121, 86, 1]], steel(0.5, 2));
+    trim([[109, 87], [115, 85], [121, 84 + palm * 0.3]]);
+    p.shape([[116, 104 + palm], [116, 111 + palm], [120, 115 + palm], [127, 116 + palm], [133, 112 + palm], [132, 108 + palm], [128, 104 + palm]], { ramp: R.steel, base: 0.42, bevel: 4, gain: 0.6 });
+    for (const [x, y, a, b] of [[118, 113, 119, 120], [122, 115, 124, 122], [126, 115, 130, 121], [131, 111, 136, 115]]) p.line([[x, y + palm], [a, b + palm]], R.steel[4], { width: 2 }).dot(a, b + palm, R.steel[6]);
 
-    /* ---- pauldrons: three layered plates each ---- */
-    const plate = (dy, dx, o) => [[62, 53 + dy], [53 + dx, 53 + dy], [45 + dx, 60 + dy], [42 + dx, 69 + dy, 1], [50 + dx, 68 + dy], [58, 66 + dy], [64, 62 + dy]];
-    for (const [dy, dx] of [[9, 2], [4, 1], [-1, 0]]) {
-      const o = { ramp: R.steel, base: dy < 0 ? 0.5 : 0.38, bevel: 7, gain: 0.62 };
-      both(plate(dy, dx), o);
-      const rim = [[42 + dx, 68 + dy, 1], [50 + dx, 67 + dy], [58, 65 + dy]];
+    /* ---- pauldrons: four engraved plates and a horned crest ---- */
+    const plate = (dy, dx) => [[63, 53 + dy], [52 + dx, 52 + dy], [43 + dx, 59 + dy], [39 + dx, 70 + dy, 1], [48 + dx, 69 + dy], [57, 67 + dy], [65, 62 + dy]];
+    both([[45, 60], [39, 50], [32, 37, 1], [44, 45], [54, 53]], steel(0.5, 4));
+    both([[54, 54], [50, 45], [47, 35, 1], [56, 44], [62, 53]], steel(0.44, 3));
+    for (const [dy, dx] of [[14, 4], [9, 2], [4, 1], [-1, 0]]) {
+      both(plate(dy, dx), steel(dy < 0 ? 0.54 : 0.42, 7));
+      const rim = [[39 + dx, 69 + dy, 1], [48 + dx, 68 + dy], [57, 66 + dy], [64, 61 + dy]];
       trim(rim);
       trim(flip(rim));
     }
-    both([[46, 60], [42, 51], [37, 40, 1], [47, 47], [55, 53]], { ramp: R.steel, base: 0.46, bevel: 4, gain: 0.65 }); // spikes
-    both([[55, 53], [52, 47], [50, 39, 1], [57, 46], [61, 52]], { ramp: R.steel, base: 0.4, bevel: 3, gain: 0.6 });
     for (const f of [(q) => q, flip]) {
-      const [[gx, gy]] = f([[53, 58]]);
-      p.dot(gx, gy, R.gold[5]).dot(gx + 1, gy, R.gold[3]).dot(gx, gy + 1, R.gold[2]).dot(gx - 1, gy, R.gold[3]).dot(gx, gy - 1, R.gold[4]);
+      p.line(f([[47, 62], [51, 57], [57, 57], [58, 61], [54, 62]]), R.gold[3], { inside: true });
+      const [[gx, gy]] = f([[49, 58]]);
+      gem(gx, gy, 2);
     }
 
-    /* ---- sword, planted point-down ---- */
-    p.shape([[27, 104, 1], [27.4, 160, 1], [31, 175, 1], [34.6, 160, 1], [35, 104, 1]], {
-      ramp: R.steel, shade: (x) => (x < 30 ? 0.82 : x < 31 ? 0.3 : x < 33 ? 0.5 : 0.36), dither: 0.5 });
-    p.shape([[17, 103, 1], [19, 99], [31, 101], [43, 99], [45, 103, 1], [41, 104], [31, 107], [21, 104]], { ramp: R.gold, base: 0.5, bevel: 3, gain: 0.6 });
-    p.shape([[29, 80, 1], [29, 101, 1], [33, 101, 1], [33, 80, 1]], { ramp: R.leather, base: 0.5, bevel: 2 });
-    for (const y of [82, 85, 98]) p.line([[29, y, 1], [32, y + 1, 1]], R.gold[3]);
-    p.shape([[31, 72, 1], [27, 77, 1], [31, 82, 1], [35, 77, 1]], { ramp: R.gold, base: 0.5, bevel: 3, gain: 0.6 });
-    p.dot(31, 77, "#c79bff").dot(30, 77, "#8a4dff").dot(31, 76, "#f3e6ff");
-    p.shape([[27, 87], [26, 94], [29, 98], [35, 98], [38, 93], [36, 87], [31, 86]], {
-      ramp: R.mail, base: 0.62, bevel: 4, gain: 0.55, folds: [[[[26, 90], [35, 90]], 1.2, -0.4], [[[26, 94], [35, 94]], 1.2, -0.4]] });
+    /* ---- the rune greatsword, planted point-down ---- */
+    const B = 30;
+    p.shape([[B - 6, 106, 1], [B - 4.5, 112, 1], [B - 5, 158, 1], [B, 178, 1], [B + 5, 158, 1], [B + 4.5, 112, 1], [B + 6, 106, 1]], {
+      ramp: R.steel, shade: (x) => { const d = x - OX - B; return d < -4 ? 0.95 : d < -1 ? 0.68 : d < 2 ? 0.2 : d < 4 ? 0.46 : 0.72; }, dither: 0.6 });
+    for (const s of [-1, 1]) { // winged guard
+      const q = (pts) => pts.map(([x, y, k]) => [B + x * s, y, k]);
+      p.shape(q([[0, 99, 1], [9, 98], [17, 91], [20, 84, 1], [21, 94], [15, 103], [6, 108], [0, 109, 1]]), { ramp: R.gold, base: s < 0 ? 0.52 : 0.42, bevel: 3, gain: 0.65, folds: [[q([[4, 103], [13, 100], [19, 90]]), 1.1, -0.35]] });
+      p.shape(q([[10, 104], [15, 109, 1], [7, 108]]), { ramp: R.gold, base: 0.4, bevel: 2 });
+    }
+    p.shape([[B - 2.5, 74, 1], [B - 2.5, 100, 1], [B + 2.5, 100, 1], [B + 2.5, 74, 1]], { ramp: R.leather, base: 0.55, bevel: 2 });
+    for (const y of [76, 79, 82, 97]) p.line([[B - 2, y, 1], [B + 2, y + 1, 1]], R.gold[3]);
+    p.shape([[B - 4, 74], [B - 5, 69], [B, 63, 1], [B + 5, 69], [B + 4, 74]], { ramp: R.gold, base: 0.5, bevel: 3, gain: 0.6 });
+    p.shape([[B, 65, 1], [B - 2.5, 69, 1], [B, 73, 1], [B + 2.5, 69, 1]], { ramp: R.crystal, base: 0.6, bevel: 2 });
+    gem(B, 104, 2.4);
+    p.shape([[B - 5, 85], [B - 7, 92], [B - 3, 98], [B + 5, 98], [B + 8, 92], [B + 6, 85], [B, 83]], steel(0.5, 4, [[[[B - 6, 88], [B + 6, 88]], 1.1, -0.45], [[[B - 6, 92], [B + 7, 92]], 1.1, -0.45], [[[B - 4, 96], [B + 5, 96]], 1.1, -0.4]]));
 
-    /* ---- mantle over the shoulders ---- */
-    p.shape([[63, 46], [55, 53], [54, 61, 1], [62, 62], [68, 69, 1], [74, 67], [80, 75, 1], [86, 67], [92, 69, 1], [98, 62], [106, 61, 1], [105, 53], [97, 46]], {
-      ramp: cloak, base: 0.46, bevel: 7, gain: 0.45,
-      folds: [[[[64, 49], [73, 60], [79, 66]], 2.5, -0.35], [[[96, 49], [87, 60], [81, 66]], 2.5, -0.35], [[[59, 55], [68, 63]], 2, 0.2], [[[100, 55], [92, 63]], 2, 0.12]] });
-    trim([[54, 60, 1], [62, 61], [68, 68, 1], [74, 66], [80, 74, 1], [86, 66], [92, 68, 1], [98, 61], [106, 60, 1]], R.gold[3], R.gold[1]);
+    /* ---- mantle ---- */
+    p.shape([[63, 46], [56, 52], [54, 60, 1], [62, 61], [67, 69, 1], [74, 67], [80, 77, 1], [86, 67], [93, 69, 1], [98, 61], [106, 60, 1], [104, 52], [97, 46]], {
+      ramp: cloak, base: 0.52, bevel: 7, gain: 0.46,
+      folds: [[[[64, 49], [73, 60], [79, 68]], 2.2, -0.36], [[[96, 49], [87, 60], [81, 68]], 2.2, -0.36], [[[60, 54], [68, 63]], 1.8, 0.24], [[[100, 54], [92, 63]], 1.8, 0.14], [[[68, 50], [78, 62]], 1.6, 0.2]] });
+    trim([[54, 59, 1], [62, 60], [67, 68, 1], [74, 66], [80, 76, 1], [86, 66], [93, 68, 1], [98, 60], [106, 59, 1]]);
+
+    /* ---- raven-feather collar, spilling over the pauldrons ---- */
+    for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
+      const k = i / 6, x = C + s * (27 - k * 17 - ring * 3), y = 47 + k * 15 + ring * 2, l = 12 - ring * 2 - k * 2, dx = s * (6 - k * 6), wob = Math.sin(ph + i) * 0.5;
+      p.shape([[x - 2.8, y], [x + 2.8, y], [x + dx + 1.7 + wob, y + l * 0.7], [x + dx * 1.3 + wob, y + l, 1], [x + dx - 1.9 + wob, y + l * 0.65]], { ramp: R.feather, base: 0.56 + ring * 0.12, bevel: 2, gain: 0.55, edge: 0.28 });
+    }
 
     /* ---- hood ---- */
-    const head = (pts) => pts.map(([x, y, s]) => [C + (x - C) * 0.88, 60 + (y - 60) * 0.88, s]);
-    p.shape(head([[84, 6, 1], [76, 10], [67, 20], [61, 33], [59, 46], [63, 56], [72, 61], [80, 66, 1], [88, 61], [97, 56], [101, 46], [99, 33], [94, 21], [89, 13]]), {
-      ramp: cloak, base: 0.46, bevel: 9, gain: 0.52, grad: [0.14, -0.1],
-      folds: [[head([[83, 8], [71, 23], [64, 40], [66, 55]]), 3, 0.2], [head([[85, 9], [91, 22], [92, 32]]), 3, -0.2], [head([[86, 12], [96, 30], [97, 48]]), 2.5, 0.12],
-        [head([[62, 46], [70, 58]]), 2, -0.3], [head([[98, 46], [90, 58]]), 2, -0.3], [head([[77, 13], [80, 24]]), 2, -0.22]] });
-    const opening = head([[81, 23, 1], [73, 28], [69, 37], [70, 48], [75, 56], [80, 60, 1], [85, 56], [90, 48], [91, 37], [88, 28]]);
-    p.shape(opening.map(([x, y, s]) => [C + (x - C) * 1.2, 43 + (y - 43) * 1.12, s]), { ramp: cloak, base: 0.62, bevel: 3, gain: 0.5 });
+    const nod = Math.sin(ph - 0.8) * 0.5;
+    const head = (pts) => pts.map(([x, y, s]) => [C + (x - C) * 0.8 + nod * (1 - (y - 6) / 60), 62 + (y - 62) * 0.84, s]);
+    p.shape(head([[87, 2, 1], [78, 8], [67, 19], [60, 33], [58, 46], [63, 56], [72, 61], [80, 66, 1], [88, 61], [97, 56], [102, 46], [100, 33], [95, 20], [91, 11]]), {
+      ramp: cloak, base: 0.5, bevel: 9, gain: 0.54, grad: [0.14, -0.1],
+      folds: [[head([[85, 5], [71, 22], [63, 40], [66, 55]]), 2.6, 0.24], [head([[82, 9], [73, 26], [68, 40]]), 1.6, -0.22], [head([[88, 8], [92, 22], [93, 34]]), 2.6, -0.24], [head([[89, 8], [97, 28], [98, 48]]), 2.2, 0.16],
+        [head([[61, 46], [70, 58]]), 2, -0.32], [head([[99, 46], [90, 58]]), 2, -0.32], [head([[80, 11], [81, 24]]), 1.8, -0.24], [head([[62, 38], [66, 52]]), 1.4, 0.16]] });
+    const opening = head([[81, 22, 1], [73, 28], [69, 37], [70, 48], [75, 56], [80, 60, 1], [85, 56], [90, 48], [91, 37], [88, 28]]);
+    p.shape(opening.map(([x, y, s]) => [C + (x - C) * 1.24, 43 + (y - 43) * 1.14, s]), { ramp: cloak, base: 0.7, bevel: 3, gain: 0.55 });
     p.shape(opening, { ramp: ["#020106", "#05030b", "#0a0713"], base: 0.3, bevel: 6, gain: 0.3 });
-    // the partly hidden face: only jaw, lips and nose catch any light
-    const skin = ["#07040d", "#150d20", "#2a1c3a", "#463154", "#6a4d70"];
-    p.shape([[74, 43], [74, 50], [77, 55], [80, 57], [83, 55], [86, 50], [86, 43]], {
-      ramp: skin, base: 0.42, bevel: 5, gain: 0.5, grad: [-0.4, 0.32], folds: [[[[80, 43], [80, 48]], 1.5, 0.35], [[[78, 52], [82, 52]], 1.2, -0.45]] });
-    trim(opening.slice(0, 6), R.gold[4], R.gold[2]);
-    trim([...opening.slice(5), opening[0]], R.gold[3], R.gold[1]);
-    // eyes
+    // the partly hidden face: only jaw, lips, nose and cheekbone catch any light
+    const skin = ["#07040d", "#130b1e", "#251834", "#3d2a4b", "#5d4366", "#83637f"];
+    p.shape([[74, 42], [74, 50], [77, 55], [80, 57], [83, 55], [86, 50], [86, 42]].map(([x, y]) => [x + nod * 0.4, y]), {
+      ramp: skin, base: 0.4, bevel: 5, gain: 0.55, grad: [-0.36, 0.3], folds: [[[[80, 43], [80, 48]], 1.4, 0.36], [[[78, 52], [82, 52]], 1.1, -0.5], [[[75, 47], [77, 50]], 1.3, 0.2]] });
+    trim(opening.slice(0, 6), R.gold[5], R.gold[2]);
+    trim([...opening.slice(5), opening[0]], R.gold[4], R.gold[1]);
     for (const [ex, s] of [[74, 1], [86, -1]]) {
-      p.dot(ex, 41, "#5e28b0").dot(ex + s, 42, "#d9b8ff").dot(ex + 2 * s, 43, "#ffffff").dot(ex + 3 * s, 43, "#a35cff");
-      p.dot(ex + s, 43, "#8a45ff").dot(ex + s, 41, "#6a2fc4").dot(ex + 2 * s, 44, "#4b1d91").dot(ex + 2 * s, 42, "#b67bff").dot(ex + 3 * s, 44, "#3a1670");
+      const e = ex + nod * 0.4;
+      p.dot(e, 41, "#5e28b0").dot(e + s, 42, "#d9b8ff").dot(e + 2 * s, 43, "#ffffff").dot(e + 3 * s, 43, "#a35cff");
+      p.dot(e + s, 43, "#8a45ff").dot(e + s, 41, "#6a2fc4").dot(e + 2 * s, 44, "#4b1d91").dot(e + 2 * s, 42, "#b67bff").dot(e + 3 * s, 44, "#3a1670");
+      if (surge > 0.3) p.dot(e - s, 40, "#c79bff").dot(e - 2 * s, 39, "#8a45ff").dot(e - 3 * s, 38, "#5e28b0");
     }
-    // brooch
-    p.shape([[80, 60, 1], [75, 66, 1], [80, 73, 1], [85, 66, 1]], { ramp: R.gold, base: 0.5, bevel: 3, gain: 0.6 });
-    p.shape([[80, 63, 1], [77, 66, 1], [80, 70, 1], [83, 66, 1]], { ramp: ["#2a0b5c", "#5a25b8", "#a35cff", "#eedcff"], base: 0.55, bevel: 3, gain: 0.7 });
+    gem(80, 66, 3.4);
 
     p.warp = null;
-    p.rim(-1, 0, "#aeb6ff", 0.55, 170);
-    p.rim(1, 0, "#a566ff", 0.6, 170);
+    p.rim(-1, 0, "#c3c8ff", 0.6, GROUND);
+    p.rim(0, -1, "#9d8cff", 0.3, GROUND);
+    p.rim(1, 0, "#a566ff", 0.7, GROUND);
     p.outline("#030208");
     return p.canvas();
   }
+  const frame = (i, cloak) => paint(i / FRAMES, cloak);
+  // Power rises fast, holds, then settles back into the idle loop
+  const surge = (i, cloak) => {
+    const k = (i + 0.5) / SURGE;
+    return paint((k * 1.0) % 1, cloak, Math.sin(Math.min(1, k * 2.4) * Math.PI / 2) * (k > 0.6 ? Math.cos(((k - 0.6) / 0.4) * Math.PI / 2) : 1));
+  };
 
   // Head and shoulders, for the profile card
   function portrait(cloak) {
     const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    c.getContext("2d").drawImage(frame(0, cloak), 48, 6, 64, 64, 0, 0, 64, 64);
+    c.width = c.height = 72;
+    c.getContext("2d").drawImage(frame(0, cloak), C + OX - 36, OY + 2, 72, 72, 0, 0, 72, 72);
     return c.toDataURL();
   }
 
-  // Runes that glow along the blade, and light in the eyes and gems
+  // Runes that glow along the blade
   function runes() {
-    const p = new SW.paint.Painter(W, H), glyphs = ["101010111", "110011110", "011110011", "111010101"];
-    glyphs.forEach((g, i) => [...g].forEach((on, k) => on === "1" && p.px(30 + (k % 3), 114 + i * 11 + ((k / 3) | 0) * 2, "#ffffff")));
-    for (const [x, y] of [[31, 77], [80, 66], [80, 92], [76, 43], [84, 43], [75, 42], [85, 42]]) p.px(x, y, "#ffffff");
+    const p = new SW.paint.Painter(W, H), glyphs = ["101010111", "110011110", "011110011", "111010101", "101111010"];
+    glyphs.forEach((g, i) => [...g].forEach((on, k) => on === "1" && p.px(29 + OX + (k % 3), 116 + OY + i * 11 + ((k / 3) | 0) * 2, "#ffffff")));
     return p.canvas();
   }
 
-  return { portrait, runes, W, H, GROUND, FRAMES, frame, eyes: [[76, 43], [84, 43]], palm: [126, 110] };
+  const at = ([x, y]) => [x + OX, y + OY];
+  return { portrait, runes, W, H, C: C + OX, GROUND, FRAMES, SURGE, frame, surge, eyes: [[76, 43], [84, 43]].map(at), palm: at([127, 112]), chest: at([80, 72]) };
 })();

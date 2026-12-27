@@ -17,8 +17,9 @@ Progress is saved in your browser's localStorage. Each address (and the file on 
 | `js/core/data.js` | Quests, skills, prices, XP curve, titles, spirit lines. Start here to change the balance |
 | `js/core/game.js` | The rules: completing, undoing, streaks, chest, shop |
 | `js/core/store.js` | Saving, loading and repairing the save |
-| `js/art/` | The pixel art, painted by code: character, spirit, scenery, icons, color ramps |
-| `js/scene.js` | The animated PixiJS scene and effects |
+| `js/art/` | The pixel art, painted by code: character, spirit, scenery, icons, panels and frames, color ramps |
+| `js/scene.js` | The animated PixiJS scene: idle motion, fire, fog, particles and the Wanderer's surge |
+| `js/fx.js` | Effects over the whole page: breaking seals, flying energy, coins, embers |
 | `js/audio.js` | Music and sound effects, made with Web Audio |
 | `js/ui/`, `js/main.js` | The interface, and what connects everything |
 | `css/` | `base` (colors, type), `layout` (columns, mobile), `components` |

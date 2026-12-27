@@ -113,6 +113,11 @@ SW.icons = (() => {
     for (const x of [2, 19]) p.shape(box(x, open ? 12 : 6, 3, open ? 10 : 16), lit(R.gold, 0.45, 2));
     p.shape(box(2, 11, 20, 2), lit(R.gold)).shape(box(2, 20, 20, 2), lit(R.gold, 0.4, 2)).shape(box(10, 10, 4, 6), lit(R.gold, 0.6, 2)).dot(12, 13, "#1d1009").dot(12, 14, "#1d1009");
   }
+  const gemstone = (ramp) => (p) => { // quest difficulty
+    p.shape(S([[6, 3], [18, 3], [23, 10], [12, 23], [1, 10]]), lit(ramp, 0.5, 7, 0.7));
+    p.shape(S([[8, 5], [16, 5], [18, 10], [6, 10]]), lit(ramp, 0.82, 3, 0.3)).line([[6, 10], [12, 21]], ramp[1]).line([[18, 10], [12, 21]], ramp[1]).dot(8, 6, "#ffffff").dot(9, 6, "#ffffff");
+  };
+  Object.assign(draw, { "gem-easy": gemstone(R.steel), "gem-medium": gemstone(V), "gem-hard": gemstone(R.gold) });
   // Shop previews reuse the real art
   const swatch = (ramp) => (p) => {
     p.shape([[12, 1, 1], [6, 6], [4, 14], [2, 22, 1], [8, 20, 1], [12, 23, 1], [16, 20, 1], [22, 22, 1], [20, 14], [18, 6]], { ...lit(ramp, 0.5, 6), folds: [[[[8, 9], [6, 21]], 2, -0.25], [[[16, 9], [18, 21]], 2, -0.25]] });
@@ -135,45 +140,187 @@ SW.icons = (() => {
     return cache[name];
   }
 
-  const doubled = (p) => {
+  const doubled = (p, k = 2) => {
     const src = p.canvas(), c = document.createElement("canvas");
-    c.width = p.w * 2;
-    c.height = p.h * 2;
+    c.width = p.w * k;
+    c.height = p.h * k;
     const g = c.getContext("2d");
     g.imageSmoothingEnabled = false;
     g.drawImage(src, 0, 0, c.width, c.height);
     return c.toDataURL();
   };
-  // 9-slice stone panel with gold corner fittings (24px slices)
-  function panel(tone) {
-    const n = 48, p = new Painter(n, n), { fbm, clamp } = SW.paint;
-    const fill = ["#0a0914", "#0d0c19", "#11101f", "#151426"];
+  /* ---- interface textures. Painted at half size, shown at 2x to match the scene ---- */
+  const { fbm, noise, hash, clamp } = SW.paint, INK = "#040209";
+  const flipped = (n) => [0, 1].flatMap((sx) => [0, 1].map((sy) => [(pts) => pts.map(([x, y]) => [sx ? n - x : x, sy ? n - y : y, 1]), sy]));
+  const gem = (p, x, y, r, ramp = V.slice(1)) => {
+    p.shape(S([[x, y - r - 1], [x + r + 1, y], [x, y + r + 1], [x - r - 1, y]]), lit(R.gold, 0.45, 2));
+    p.shape(S([[x, y - r + 1], [x + r - 1, y], [x, y + r - 1], [x - r + 1, y]]), lit(ramp, 0.62, 3, 0.7));
+    p.dot(x - 1, y - 1, "#ffffff");
+  };
+
+  // Carved stone panel with gold filigree corners. 84 x 84, 28px slices, the middle tiles
+  function panel() {
+    const n = 84, p = new Painter(n, n), fill = ["#090712", "#0c0a18", "#100d1f", "#151128", "#1b1633"];
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const e = Math.min(x, y, n - 1 - x, n - 1 - y), tl = Math.min(x, y) === e;
-      if (e === 0) p.px(x, y, "#030207");
-      else if (e < 4) p.ramp(x, y, R.stone, (tl ? 0.62 : 0.42) - Math.abs(e - 2) * 0.13 + (fbm(x / 3, y / 3, 2) - 0.5) * 0.12, 0.4);
-      else if (e === 4) p.px(x, y, "#040309");
-      else if (e === 5) p.px(x, y, tone);
-      else p.ramp(x, y, fill, clamp(0.6 + (e > 11 ? 0 : (fbm(x / 4, y / 4, 2) - 0.5) * 0.5)), 0.2);
+      const e = Math.min(x, y, n - 1 - x, n - 1 - y), tl = Math.min(x, y) === e, along = Math.min(y, n - 1 - y) === e ? x : y;
+      const grain = fbm((x % 28) / 3, (y % 28) / 3, 2) - 0.5;
+      if (e === 0 || e === 6) p.px(x, y, INK);
+      else if (e < 6) p.ramp(x, y, R.stone, (tl ? 0.68 : 0.46) - Math.abs(e - 3) * 0.12 + grain * 0.35 - (along % 28 === 0 && e > 1 ? 0.3 : 0), 0.4);
+      else if (e === 7) p.px(x, y, tl ? "#784817" : "#b07b2b");
+      else if (e === 8) p.px(x, y, INK);
+      else p.ramp(x, y, fill, 0.42 + (e < 13 ? -0.3 + (e - 9) * 0.07 : 0) + (noise(x / 4, y / 4, 7) - 0.5) * 0.3, 0.35);
     }
-    for (const sx of [0, 1]) for (const sy of [0, 1]) {
-      const f = (pts) => pts.map(([x, y]) => [sx ? n - x : x, sy ? n - y : y, 1]);
-      p.shape(f([[0, 0], [11, 0], [9, 3], [5, 4], [4, 5], [3, 9], [0, 11]]), { ramp: R.gold, base: sy ? 0.36 : 0.48, bevel: 3, gain: 0.6 });
-      p.shape(f([[2, 4], [4, 2], [6, 4], [4, 6]]), { ramp: V.slice(1), base: 0.55, bevel: 2, gain: 0.7 });
-    }
-    return doubled(p);
-  }
-  function wall() {
-    const n = 64, p = new Painter(n, n), { hash, noise } = SW.paint;
-    const ramp = ["#050409", "#07060d", "#0a0912", "#0e0c18", "#12101f"];
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const row = y >> 4, xx = (x + (row % 2) * 16) % n, col = xx >> 5, u = xx % 32, v = y % 16;
-      let s = 0.42 + (hash(col, row) - 0.5) * 0.22 + (noise(x / 4, y / 4, 16) - 0.5) * 0.3;
-      if (!u || !v) s = 0.05; else if (u === 1 || v === 1) s += 0.2;
-      p.ramp(x, y, ramp, s, 0.6);
+    for (const [f, low] of flipped(n)) {
+      const gold = lit(R.gold, low ? 0.34 : 0.44, 2.5, 0.5);
+      p.shape(f([[0, 0], [24, 0], [27, 3], [22, 6], [13, 7], [9, 9], [7, 13], [6, 22], [3, 27], [0, 24]]), gold);
+      for (const m of [(q) => q, (q) => q.map(([x, y]) => [y, x])]) { // scrolls on both arms
+        p.shape(f(m([[12, 8], [19, 7], [21, 10], [18, 13], [15, 12], [17, 10], [13, 10]])), gold);
+        p.line(f(m([[11, 3], [21, 3]])).map(([x, y]) => [x, y]), R.gold[1]);
+      }
+      const [[x, y]] = f([[9, 9]]);
+      gem(p, x, y, 4);
     }
     return doubled(p);
   }
 
-  return { url, panel, wall, names: Object.keys(draw) };
+  // Title plate with pointed ends. 72 x 23, 20px end slices
+  function plate(ramp = V) {
+    const w = 72, p = new Painter(w, 23);
+    p.shape(S([[8, 1], [w - 8, 1], [w - 1, 11.5], [w - 8, 22], [8, 22], [1, 11.5]]), lit(R.gold, 0.46, 2.5));
+    p.shape(S([[9, 3], [w - 9, 3], [w - 4, 11.5], [w - 9, 20], [9, 20], [4, 11.5]]), { ramp: [INK, ...ramp.slice(0, 4)], shade: (x, y) => 0.75 - Math.abs(y - 9) * 0.045 + (noise(x / 9, y / 2) - 0.5) * 0.12 });
+    for (const x of [9, w - 9]) gem(p, x, 11.5, 3);
+    return doubled(p.outline(INK));
+  }
+
+  // Quest tablet. 48 x 48, 12px slices
+  function tablet(done) {
+    const n = 48, p = new Painter(n, n), face = done ? ["#0f0824", "#1a0d3c", "#281454", "#3a1d77", "#5230a0"] : ["#0b0917", "#131022", "#1b1730", "#262042", "#352c58"];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const e = Math.min(x, y, n - 1 - x, n - 1 - y), cut = Math.min(x, n - 1 - x) + Math.min(y, n - 1 - y);
+      if (cut < 4) continue;
+      const edge = Math.min(e, cut - 4), top = y < n - 1 - y && Math.min(y, cut - 4) === edge, left = x === e;
+      if (edge === 0) p.px(x, y, INK);
+      else if (edge < 3) p.ramp(x, y, done ? R.gold.slice(0, 6) : R.stone, (top ? 0.8 : left ? 0.62 : 0.34) - (edge - 1) * 0.16 + (hash(x, y) - 0.5) * 0.14, 0.4);
+      else if (edge === 3) p.px(x, y, INK);
+      else p.ramp(x, y, face, 0.46 - (edge < 6 ? 0.16 : 0) + (noise((x % 24) / 5, (y % 24) / 3) - 0.5) * 0.3, 0.4);
+    }
+    return doubled(p);
+  }
+
+  // The round seal pressed to complete a quest. 32 x 32
+  const ring = (n, r, jag = 0) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.2832; return [16 + Math.cos(a) * (r - (i % 2) * jag), 16 + Math.sin(a) * (r - (i % 2) * jag)]; });
+  function seal(done) {
+    const p = new Painter(32, 32);
+    p.shape(ring(16, 15.5, 1.6), lit(done ? R.gold : R.stone, 0.56, 4, 0.7));
+    p.shape(ring(12, 11), lit(done ? V.slice(0, 5) : R.stone.slice(0, 6), done ? 0.5 : 0.3, 3, -0.4));
+    if (done) p.shape(S([[8, 16], [11, 13], [15, 17], [21, 9], [24, 12], [15, 23]]), lit(R.gold.slice(2), 0.6, 2.5));
+    else {
+      p.light?.([{ x: 16, y: 16, r: 10, color: "#8b4cec", k: 0.7 }]);
+      p.shape(S([[16, 7], [22, 16], [16, 25], [10, 16]]), lit(V.slice(1), 0.55, 4, 0.7));
+      p.shape(S([[16, 11], [19, 16], [16, 21], [13, 16]]), lit(V.slice(0, 3), 0.3, 2)).dot(16, 15, V[6]).dot(16, 16, V[5]);
+    }
+    for (let i = 0; i < 4; i++) p.dot(16 + [0, 13, 0, -13][i], 16 + [-13, 0, 13, 0][i], done ? R.gold[6] : V[4]);
+    return doubled(p.outline(INK));
+  }
+
+  // Socket behind skill icons. 32 x 32
+  function socket() {
+    const p = new Painter(32, 32);
+    p.shape(ring(8, 15.6), lit(R.gold, 0.4, 2.5)).shape(ring(8, 13), { ramp: [INK, ...V.slice(0, 3)], shade: (x, y) => 0.92 - Math.hypot(x - 16, y - 13) / 15 });
+    return doubled(p.outline(INK));
+  }
+
+  // Calendar rune stones. 18 x 18
+  function day(kind) {
+    const p = new Painter(18, 18), ramp = { none: R.stone.slice(0, 6), some: V.slice(0, 5), half: V.slice(1, 6), full: R.gold, ward: R.steel.slice(1, 7) }[kind];
+    p.shape([[2, 1, 1], [9, 0.6], [16, 1, 1], [17.4, 8], [16, 17, 1], [8, 17.4], [1, 16, 1], [0.6, 9]], { ...lit(ramp, { none: 0.34, some: 0.42, half: 0.5, full: 0.6, ward: 0.35 }[kind], 3, 0.55), grain: 0.12 });
+    return doubled(p);
+  }
+
+  // Hanging cloth behind the navigation. 64 x 64: slices 12 top, 10 sides, 16 bottom
+  function banner() {
+    const w = 64, p = new Painter(w, 64), cloth = [INK, "#0d0719", "#170c2c", "#231243", "#321a5c", "#46277c"];
+    for (let y = 6; y < 58; y++) for (let x = 3; x < w - 3; x++) {
+      const e = Math.min(x - 3, w - 4 - x), hem = 57 - y, wave = Math.sin((x / 44) * 6.2832 * 2) * 0.1;
+      if (e === 1 || e === 2 || (hem > 2 && hem < 5)) p.ramp(x, y, R.gold, 0.5 + (e === 1 || hem === 4 ? 0.12 : -0.12) + wave, 0.5);
+      else if (hem <= 2 ? (x + (hem < 1 ? 1 : 0)) % 3 : true) p.ramp(x, y, hem <= 2 ? R.gold.slice(0, 5) : cloth, 0.5 + wave + (y < 14 ? -0.25 + (y - 6) * 0.03 : 0) + (hash(x, y) - 0.5) * 0.08, 0.5);
+    }
+    for (let y = 1; y < 7; y++) for (let x = 0; x < w; x++) p.ramp(x, y, R.gold, 0.72 - Math.abs(y - 2.6) * 0.17, 0.4);
+    for (const x of [4, w - 4]) gem(p, x, 4, 3);
+    return doubled(p);
+  }
+
+  // Frame around the scene. 64 x 64, 22px slices, clear middle
+  function frame() {
+    const n = 64, p = new Painter(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const e = Math.min(x, y, n - 1 - x, n - 1 - y), tl = Math.min(x, y) === e, along = Math.min(y, n - 1 - y) === e ? x : y;
+      if (e === 0 || e === 4 || e === 8) p.px(x, y, INK);
+      else if (e < 4) p.ramp(x, y, R.gold, (tl ? 0.74 : 0.5) - Math.abs(e - 1.6) * 0.16, 0.4);
+      else if (e < 7) p.ramp(x, y, R.stone, (along % 10 < 1 ? 0.25 : 0.6) + (hash(x, y) - 0.5) * 0.16, 0.4);
+      else if (e === 7) p.px(x, y, tl ? "#784817" : "#dcae50");
+    }
+    for (const [f, low] of flipped(n)) {
+      p.shape(f([[0, 0], [20, 0], [22, 4], [18, 9], [12, 10], [10, 12], [9, 18], [4, 22], [0, 20]]), lit(R.gold, low ? 0.42 : 0.54, 3));
+      const [[x, y]] = f([[8, 8]]);
+      gem(p, x, y, 5);
+    }
+    return doubled(p);
+  }
+
+  // Winged crest for the top of the scene, and the emblem behind big rewards
+  function wings(p, cx, cy, size) {
+    for (const d of [-1, 1]) for (let i = 4; i >= 0; i--) {
+      const len = size * (1 - i * 0.13), y = cy - size * 0.16 + i * size * 0.12;
+      p.shape([[cx + d * 4, y + size * 0.1, 1], [cx + d * len * 0.55, y - size * 0.2 + i * 1.2], [cx + d * len, y - size * 0.26 + i * size * 0.1, 1], [cx + d * len * 0.72, y + size * 0.04 + i], [cx + d * 5, y + size * 0.26, 1]], lit(i % 2 ? R.gold : R.steel, 0.52, 3, 0.6));
+    }
+  }
+  function crest() {
+    const p = new Painter(92, 30);
+    wings(p, 46, 16, 42);
+    p.shape(S([[46, 0], [57, 13], [46, 29], [35, 13]]), lit(R.gold, 0.5, 3));
+    gem(p, 46, 14, 8);
+    return doubled(p.outline(INK));
+  }
+  function emblem(name) {
+    if (!cache["emblem-" + name]) {
+      const p = new Painter(120, 64);
+      wings(p, 60, 32, 56);
+      const disc = (r, n = 24) => Array.from({ length: n }, (_, i) => [60 + Math.cos((i / n) * 6.2832) * r, 32 + Math.sin((i / n) * 6.2832) * r]);
+      p.shape(disc(27), lit(R.gold, 0.5, 4, 0.65)).shape(disc(22), lit(R.gold.slice(0, 4), 0.4, 2)).shape(disc(20), { ramp: V, shade: (x, y) => 0.8 - Math.hypot(x - 60, y - 29) / 27 });
+      for (const [x, y] of [[60, 5], [60, 59], [36, 32], [84, 32]]) gem(p, x, y, 3);
+      const c = p.outline(INK).canvas(), icon = new Painter(24, 24);
+      draw[name](icon);
+      c.getContext("2d").drawImage(icon.outline(INK).canvas(), 48, 20);
+      cache["emblem-" + name] = c.toDataURL();
+    }
+    return cache["emblem-" + name];
+  }
+
+  // The great hall behind the page: columns, tall windows and banners. 480 x 270
+  function hall() {
+    const W = 480, H = 270, p = new Painter(W, H), ramp = ["#040309", "#07060f", "#0b0917", "#110e21", "#19142f", "#231c42", "#33285c"];
+    const arch = (u, y) => { const dx = Math.abs(u - 40); return y > 96 ? dx < 17 : Math.hypot(dx + 17, y - 96) < 34; }; // pointed window
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = x % 80, col = Math.min(u, 80 - u), row = y >> 4, k = (x + (row % 2) * 16) % 32;
+      let s;
+      if (y > 236) s = 0.3 - (y - 236) / 160 + ((x + (y - 236) * (x - 240) * 0.012) % 40 < 1.2 || (y - 236) % 12 < 1 ? -0.2 : 0.05); // floor
+      else if (col < 11) { // column
+        s = 0.62 - (col / 11) * 0.36 - (col % 4 === 3 ? 0.16 : 0) + (fbm(x / 3, y / 9, 2) - 0.5) * 0.16;
+        if (y < 40 || y > 216) s += y % 8 < 2 ? 0.16 : -0.06;
+      } else if (arch(u, y) && y < 206) {
+        const bar = Math.abs(u - 40) < 1 || y % 26 < 1.4 || (y < 96 && Math.abs(Math.abs(u - 40) - (96 - y) * 0.35) < 1);
+        s = bar ? 0.05 : 0.95 - Math.abs(y - 90) / 150 + (hash((u / 9) | 0, (y / 13) | 0) - 0.5) * 0.24;
+        if (!bar && (u + y) % 47 < 2) s += 0.08;
+      } else s = 0.24 + (hash((x + (row % 2) * 16) >> 5, row) - 0.5) * 0.1 - (y % 16 < 1 || k < 1 ? 0.14 : 0) + (noise(x / 6, y / 6) - 0.5) * 0.12 + (arch(u - 2, y - 2) || arch(u + 2, y - 2) ? 0.22 : 0);
+      p.ramp(x, y, ramp, clamp(s), 0.75);
+    }
+    return doubled(p, 1);
+  }
+
+  const css = () => Object.entries({
+    panel: panel(), plate: plate(), tablet: tablet(false), "tablet-done": tablet(true), seal: seal(false), "seal-done": seal(true), socket: socket(), banner: banner(), frame: frame(), crest: crest(), hall: hall(),
+    ...Object.fromEntries(["none", "some", "half", "full", "ward"].map((k) => ["day-" + k, day(k)])),
+  });
+  return { url, emblem, css, names: Object.keys(draw) };
 })();
