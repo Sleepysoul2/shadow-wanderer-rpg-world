@@ -9,6 +9,7 @@
 <script src="../js/core/data.js"></script>
 <script src="../js/core/store.js"></script>
 <script src="../js/core/game.js"></script>
+<script src="../js/rpg/land.js"></script>
 <script src="../js/rpg/combat.js"></script>
 <script>
   const G = SW.game, out = document.getElementById("out");
@@ -84,7 +85,7 @@
   });
   // the combat room, stepped without a screen
   const C = SW.combat, run = (w, seconds, input = {}) => { const seen = []; for (let i = 0; i < seconds * 60; i++) { C.step(w, { move: 0, ...input }); seen.push(...w.events.map((e) => e.type)); w.events.length = 0; } return seen; };
-  const duel = () => { const w = C.create(3), h = w.hero, f = w.foes[0]; Object.assign(h, { x: 300 }); run(w, 1.4); Object.assign(f, { x: 345, wait: 99, state: "idle" }); return [w, h, f]; };
+  const duel = () => { const w = C.create(3), h = w.hero, f = w.foes[0]; Object.assign(h, { x: 1700, y: 36 }); run(w, 1.4); Object.assign(h, { x: 1700 }); Object.assign(f, { x: 1745, y: 36, wait: 99, state: "idle" }); return [w, h, f]; };
   test("light blows glance off armor, a heavy blow breaks it", () => {
     let [w, , f] = duel();
     run(w, 0.1, { attack: true }); run(w, 0.3);
@@ -113,10 +114,49 @@
   });
   test("only one enemy attacks at a time", () => {
     const w = C.create(5, 1), busy = ["slam", "sweep", "crouch", "lunge", "swipe"];
-    w.hero.x = 700;
+    w.hero.x = 2900;
     let most = 0, blows = 0;
     for (let i = 0; i < 1200; i++) { C.step(w); w.hero.hp = 100; most = Math.max(most, w.foes.filter((f) => busy.includes(f.state)).length); blows += w.events.filter((e) => e.type === "hurt").length; w.events.length = 0; }
     same([most, blows > 2], [1, true]);
+  });
+  const L = SW.land, at = (x, y = L.ground(x)) => { const w = C.create(1); w.foes = []; w.wave = 9; w.gate = [26, L.W - 30]; Object.assign(w.hero, { x, y }); return w; };
+  test("running builds up, turning plants a foot, stopping slides", () => {
+    const w = at(400), h = w.hero;
+    run(w, 0.1, { move: 1 });
+    const early = h.vx;
+    run(w, 0.4, { move: 1 });
+    same([early > 40 && early < 100, h.vx, run(w, 0.05, { move: -1 }).includes("scuff"), h.state], [true, 168, true, "turn"]);
+    run(w, 0.6, { move: -1 });
+    same([h.face, run(w, 0.1).includes("scuff"), h.state], [-1, true, "stop"]);
+    run(w, 0.8);
+    same([h.vx, h.state], [0, "idle"]);
+  });
+  test("a cliff stops a runner and a jump clears it", () => {
+    const w = at(2120), h = w.hero;
+    run(w, 1, { move: 1 });
+    same(h.x < 2200 && h.y > -10, true);
+    run(w, 0.45, { move: 1, jump: true });
+    run(w, 0.6, { move: 1 });
+    same([h.x > 2210, h.y, h.ground], [true, L.ground(h.x), true]);
+  });
+  test("the hidden path: down through the roots, a spring, and a way back up", () => {
+    const w = at(3417, 0), h = w.hero;
+    same(run(w, 1, { down: true }).includes("found"), true);
+    same([h.y, w.found], [150, true]);
+    Object.assign(h, { x: L.HOLLOW.spring, hp: 20 });
+    same([run(w, 0.05, { interact: true }).includes("spring"), h.hp], [true, 100]);
+    for (const [y, x, reach] of [[100, 3716, 0], [50, 3697, 0.17], [0, 3646, 0.5]]) { // straight up through the first ledge, then two hops to the left
+      if (y === 100) Object.assign(h, { x, y: 140 });
+      Object.assign(h, { x, vx: 0 });
+      run(w, 0.3); run(w, reach, { jump: true, move: -1 }); run(w, 0.4 - Math.min(reach, 0.4), { jump: true }); run(w, 0.8);
+      same(h.y, y);
+    }
+    Object.assign(h, { x: 3500, y: 150, ground: true, vx: 0 });
+    run(w, 4, { move: 1 });
+    same([h.x > 4000, h.y < 5], [true, true]);
+  });
+  test("every fight begins on solid ground in front of its own enemies", () => {
+    C.WAVES.forEach((v, i) => { const w = C.create(2, i); same([w.hero.y, w.fighting], [L.ground(w.hero.x), undefined]); w.hero.x = v.at + 1; same(run(w, 0.1).includes("wave"), true); same(w.gate, v.gate); run(w, 1); same(w.foes.filter((f) => f.wave === i && f.ground).length, v.foes.length); });
   });
   document.title = failed ? `${failed} failed` : "All checks passed";
 </script>

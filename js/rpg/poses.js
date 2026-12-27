@@ -30,17 +30,21 @@ SW.poses = (() => {
   /* ---- the Wanderer ---- */
   const H = rig({ hx: 0, hy: -34, ln: 0.06, hd: 0, fx: -8, fy: 0, fa: 0, gx: 8, gy: 0, ga: 0, ax: 3, ay: 19, bx: 5, by: 18, sw: 0.98, rot: 0 });
   const stance = H({ hx: 1, hy: -31, ln: 0.2, fx: -13, gx: 12, ax: 8, ay: 13, bx: 9, by: 9, sw: 0.35 });
-  const gait = (p, stride, lift) => { // one foot: on the ground going back, then lifted coming forward
-    const a = (p - Math.floor(p)) * TAU, up = Math.max(0, -Math.sin(a));
-    return [Math.cos(a) * stride, -up * lift, a < Math.PI ? clamp((a - 2.2) * 0.9, 0, 0.8) : up * 0.9 * clamp((5.6 - a) / 1.4, -0.4, 1)];
+  // One foot: on the ground it moves back at exactly the speed of the world, so it never slides; then it lifts and swings through.
+  // `down` is the share of the cycle spent on the ground. A whole cycle covers 2 * stride / down pixels.
+  const gait = (p, stride, lift, down = 0.5) => {
+    const u = p - Math.floor(p);
+    if (u < down) return [stride * (1 - (2 * u) / down), 0, clamp((u / down - 0.66) / 0.34) * 0.75];
+    const s = (u - down) / (1 - down), e = s * s * (3 - 2 * s);
+    return [stride * (2 * e - 1), -(Math.sin(Math.PI * s) ** 0.8) * lift, clamp(0.95 - s * 1.7, -0.35, 0.95)];
   };
   const run = (p) => {
-    const [fx, fy, fa] = gait(p, 17, 15), [gx, gy, ga] = gait(p + 0.5, 17, 15), s = Math.sin(p * TAU), c = Math.cos(p * TAU);
-    return H({ hx: 2, hy: -32 - Math.abs(c) * 3.4, ln: 0.36, hd: -0.12, fx: fx - 1, fy, fa, gx: gx + 1, gy, ga, ax: -9 - c * 5, ay: 13 - Math.abs(c) * 2, bx: 4 + c * 11, by: 11 - Math.abs(c) * 5, sw: 2.72 - s * 0.12 });
+    const [fx, fy, fa] = gait(p, 17, 16, 0.4), [gx, gy, ga] = gait(p + 0.5, 17, 16, 0.4), s = Math.sin(p * TAU), c = Math.cos(p * TAU);
+    return H({ hx: 2, hy: -31.4 - 2.8 * Math.cos(2 * TAU * (p - 0.45)), ln: 0.32 + s * 0.02, hd: -0.12, fx: fx - 1, fy, fa, gx: gx + 1, gy, ga, ax: -9 - c * 5, ay: 13 - Math.abs(c) * 2, bx: 4 + c * 11, by: 11 - Math.abs(c) * 5, sw: 2.72 - s * 0.12 });
   };
   const walk = (p) => {
-    const [fx, fy, fa] = gait(p, 11, 5), [gx, gy, ga] = gait(p + 0.5, 11, 5), c = Math.cos(p * TAU);
-    return H({ hy: -34 - Math.abs(Math.sin(p * TAU)) * 1.5, ln: 0.1, hd: 0.08, fx, fy, fa: fa * 0.6, gx, gy, ga: ga * 0.6, ax: 1 - c * 4, ay: 19, bx: 3 + c * 5, by: 18, sw: 1.25 - c * 0.12 });
+    const [fx, fy, fa] = gait(p, 12, 6, 0.6), [gx, gy, ga] = gait(p + 0.5, 12, 6, 0.6), c = Math.cos(p * TAU);
+    return H({ hy: -33.2 - 1.3 * Math.cos(2 * TAU * (p - 0.3)), ln: 0.1, hd: 0.08, fx, fy, fa: fa * 0.6, gx, gy, ga: ga * 0.6, ax: 1 - c * 4, ay: 19, bx: 3 + c * 5, by: 18, sw: 1.25 - c * 0.12 });
   };
   const SLASH = [
     [0, H({ hx: -2, hy: -31, ln: -0.12, hd: 0.1, fx: -13, gx: 9, ax: -9, ay: -9, bx: 10, by: 7, sw: -2.35 })],
@@ -106,21 +110,38 @@ SW.poses = (() => {
   const KNEEL = H({ hx: -2, hy: -17, ln: 0.2, hd: 0.3, fx: -16, fy: -1, fa: 1.2, gx: 10, ax: 14, ay: 8, bx: 13, by: 10, sw: 1.5 });
   const RELIGHT = [[0, stance], [0.5, KNEEL], [2.2, KNEEL], [2.8, H({})]];
 
-  function hero(s, t, o) {
+  // Heel dug in, weight thrown back
+  const BRACE = H({ hx: -6, hy: -28, ln: -0.2, hd: 0.1, fx: -8, fa: 0.1, gx: 17, ga: -0.3, ax: 7, ay: 15, bx: 13, by: 5, sw: 1.0 });
+  const STOP = [[0, BRACE], [0.09, { ...BRACE, hy: -27, ln: -0.12 }], [0.3, H({})]];
+  // The body flips at 0.09, when the planted foot becomes the one that pushes
+  const PUSH = H({ hx: 4, hy: -28, ln: 0.4, hd: -0.1, fx: -17, fa: 0.5, gx: 6, gy: -4, ax: -6, ay: 14, bx: 12, by: 9, sw: 2.4 });
+  const TURN = [[0, BRACE], [0.09, { ...BRACE, hy: -26, hx: -7 }], [0.0901, { ...PUSH, hx: 7, hy: -26, ln: 0.2 }], [0.15, PUSH]];
+  const HARD = H({ hx: 2, hy: -17, ln: 0.72, hd: -0.1, fx: -15, fa: 0.5, gx: 14, ax: 0, ay: 15, bx: 17, by: 17, sw: 2.2 });
+
+  // Feet find the slope, the hips follow, and speeding up or landing bends the whole body
+  function settle(p, o) {
+    if (!o.lay) return p;
+    const f = o.lay(p.fx), g = o.lay(p.gx), tilt = clamp((g - f) / ((p.gx - p.fx) || 1), -0.8, 0.8);
+    return { ...p, fy: p.fy + f, gy: p.gy + g, fa: p.fa + tilt * 0.7, ga: p.ga + tilt * 0.7, hy: p.hy + Math.max(f, g, 0) * 0.55 + (o.impact || 0) * 8, ln: p.ln + (o.push || 0) * 0.14 - tilt * 0.12 + (o.impact || 0) * 0.14 };
+  }
+  const STEADY = new Set(["jump", "air", "dodge"]);
+  const hero = (s, t, o) => (STEADY.has(s) ? heroPose(s, t, o) : settle(heroPose(s, t, o), o));
+  function heroPose(s, t, o) {
     if (s === "idle") {
       const b = Math.sin(o.clock * 2.1), k = o.guard;
       const calm = H({ hy: -34 + b * 0.55, ln: 0.06 + b * 0.012, hd: Math.sin(o.clock * 0.7) * 0.05, ay: 19 + b * 0.6, by: 18 + b * 0.6, sw: 0.98 + b * 0.03 });
       return mix(calm, { ...stance, hy: -31 + b * 0.8, ay: 13 + b * 0.8, sw: 0.35 + b * 0.05 }, k);
     }
-    if (s === "run") return run(o.stride);
+    if (s === "run") return mix(walk(o.stride), run(o.stride), o.pace ?? 1);
     if (s === "walk") return walk(o.stride);
+    if (s === "land" && o.hard) return play([[0, HARD], [0.12, HARD], [0.36, stance]], t);
     if (s === "jump") {
       const k = clamp((o.vy + 260) / 420);
       return mix(H({ hy: -37, ln: 0.14, fx: -9, fy: -3, fa: 0.9, gx: 9, gy: -17, ga: 0.1, ax: -7, ay: 12, bx: 9, by: -3, sw: 2.5 }), H({ hy: -36, ln: 0.04, hd: 0.14, fx: -9, fy: -9, fa: 0.5, gx: 7, gy: -5, ga: 0.2, ax: -6, ay: 3, bx: 11, by: -2, sw: 2.2 }), k);
     }
     if (s === "land") return mix(H({ hx: 1, hy: -22, ln: 0.5, hd: -0.1, fx: -13, gx: 13, ax: -2, ay: 13, bx: 12, by: 10, sw: 2.1 }), stance, ease.io(clamp(t / 0.16)));
     if (s === "charge") { const p = { ...play(CHARGE, t) }; if (t > 0.2) p.hx += Math.sin(o.clock * 60) * 0.35; return p; }
-    return play({ a1: SLASH, a2: RISE, a3: CLEAVE, heavy: HEAVY, air: AIR, dodge: ROLL, hurt: HURT, down: DOWN, cast: CAST, relight: RELIGHT }[s], t);
+    return play({ a1: SLASH, a2: RISE, a3: CLEAVE, heavy: HEAVY, air: AIR, dodge: ROLL, hurt: HURT, down: DOWN, cast: CAST, relight: RELIGHT, stop: STOP, turn: TURN }[s], t);
   }
 
   /* ---- the Hollowed: a dead soldier who drags a blade as tall as you ---- */
@@ -148,7 +169,8 @@ SW.poses = (() => {
   const SSTAG = [[0, S({ hx: -6, hy: -35, ln: -0.1, hd: -0.3, fx: -14, gx: 9, ga: -0.3, ax: 9, ay: 9, bx: 14, by: 4, sw: 0.3 })], [0.12, S({ hx: -9, hy: -33, ln: -0.2, hd: -0.3, fx: -18, gx: 7, ga: -0.4, ax: 10, ay: 10, bx: 15, by: 4, sw: 0.5 }), "out"], [0.5, S({})]];
   const SBREAK = [[0, S({ hx: -8, hy: -33, ln: -0.35, hd: -0.45, fx: -18, gx: 8, ga: -0.5, ax: 8, ay: 6, bx: -8, by: 8, sw: 0.4 })], [0.2, S({ hx: -8, hy: -27, ln: -0.12, hd: -0.3, fx: -18, gx: 9, ax: 12, ay: 11, bx: -8, by: 14, sw: 1.0 })], [0.45, S({ hx: -4, hy: -19, ln: 0.16, hd: 0.1, fx: -18, fy: -1, fa: 1.1, gx: 11, ax: 15, ay: 8, bx: 4, by: 18, sw: 1.45 })], [1.55, S({ hx: -4, hy: -18, ln: 0.24, hd: 0.2, fx: -18, fy: -1, fa: 1.1, gx: 11, ax: 15, ay: 8, bx: 4, by: 18, sw: 1.45 })], [1.95, S({})]];
   const SDIE = [[0, S({ hx: -8, hy: -33, ln: -0.4, hd: -0.5, fx: -18, gx: 8, ga: -0.5, ax: 6, ay: 2, bx: -8, by: 4, sw: 0.1 })], [0.35, S({ hx: -6, hy: -18, ln: -0.2, hd: -0.5, fx: -18, fy: -1, fa: 1.2, gx: 10, ax: 10, ay: 12, bx: -4, by: 16, sw: 0.6 }), "in"], [0.95, S({ hx: -4, hy: -17, ln: 0.7, hd: 0.7, fx: -20, fy: -1, fa: 1.3, gx: 10, ax: 11, ay: 17, bx: 4, by: 18, sw: 0.3 })]];
-  function hollowed(s, t, o) {
+  const hollowed = (s, t, o) => settle(hollowPose(s, t, o), o);
+  function hollowPose(s, t, o) {
     if (s === "sleep") return SKNEEL;
     if (s === "walk") return swalk(o.stride);
     if (s === "idle") { const b = Math.sin(o.clock * 1.6); return S({ hy: -36 + b, ln: 0.34 + b * 0.03, hd: 0.2 + Math.sin(o.clock * 5.3) * 0.03, ay: 21 + b, sw: 0.62 + b * 0.02 }); }
@@ -168,7 +190,14 @@ SW.poses = (() => {
   const SWIPE = [[0, W({})], [0.3, W({ hx: -18, hy: -20, cx: 4, cy: -31, nx: 11, ny: -8, jaw: 0.6, ax: 6, ay: -44, bx: 16, by: -12, arch: 2 }), "out"], [0.4, W({ hx: -18, hy: -21, cx: 3, cy: -32, nx: 11, ny: -8, jaw: 0.9, ax: 2, ay: -47, bx: 16, by: -14, arch: 2 })], [0.47, W({ hx: -15, cx: 13, cy: -23, nx: 14, ny: 0, jaw: 1, ax: 34, ay: -14, bx: 18, arch: 4 }), "in"], [0.55, W({ hx: -15, cx: 13, cy: -19, nx: 13, ny: 2, jaw: 0.6, ax: 27, ay: 0, bx: 18, arch: 5 }), "out"], [0.95, W({})]];
   const FLINCH = [[0, W({ hx: -16, hy: -24, cx: 4, cy: -30, nx: 8, ny: -13, jaw: 1, ax: 12, ay: -14, bx: 18, by: -10, arch: 0 })], [0.1, W({ hx: -20, hy: -21, cx: 0, cy: -30, nx: 7, ny: -13, jaw: 1, ax: 12, ay: -12, bx: 18, by: -6, arch: 0 }), "out"], [0.38, W({})]];
   const WDIE = [[0, W({ hx: -17, hy: -27, cx: 3, cy: -33, nx: 6, ny: -14, jaw: 1, ax: 14, ay: -20, bx: 18, by: -14, fy: -5, gy: -8, arch: -2 })], [0.3, W({ hx: -18, hy: -10, cx: 7, cy: -10, nx: 14, ny: 2, jaw: 0.8, ax: 20, bx: 26, fx: -30, gx: -10, arch: 3 }), "in"], [0.45, W({ hx: -18, hy: -6, cx: 7, cy: -6, nx: 14, ny: 3, jaw: 0.5, ax: 22, bx: 27, fx: -32, gx: -8, arch: 2 }), "out"]];
-  function wretched(s, t, o) {
+  const wretched = (s, t, o) => {
+    const p = wretchedPose(s, t, o);
+    if (!o.lay) return p;
+    const q = { ...p, hy: p.hy + o.lay(p.hx), cy: p.cy + o.lay(p.cx) };
+    for (const k of ["a", "b", "f", "g"]) q[k + "y"] += o.lay(p[k + "x"]);
+    return q;
+  };
+  function wretchedPose(s, t, o) {
     if (s === "idle") { const b = Math.sin(o.clock * 3.2); return W({ cy: -22 + b, hy: -23 - b * 0.5, ny: -1 + Math.sin(o.clock * 1.3) * 2, jaw: 0.2 + b * 0.1 }); }
     if (s === "walk") return prowl(o.stride);
     if (s === "run") return gallop(o.stride);

@@ -1,4 +1,4 @@
-/* The combat room: a full-window layer over the website */
+/* The adventure: a full-window layer over the website */
 .in-room { overflow: hidden; }
 .in-room .app { display: none; } /* also rests the scene behind it */
 .room { position: fixed; inset: 0; z-index: 40; background: #05060f; overflow: hidden; outline: 0; user-select: none; }
@@ -24,6 +24,10 @@
 .room-top { position: absolute; z-index: 2; right: 20px; top: 18px; display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 12px; background: rgba(8, 5, 18, 0.6); }
 .room .hint { position: absolute; z-index: 2; left: 50%; bottom: 5%; translate: -50% 8px; width: max-content; max-width: 90vw; padding: 8px 20px; text-align: center; font: 22px/1.2 var(--label); color: #e9e2ff; background: rgba(8, 5, 18, 0.78); box-shadow: 0 0 0 2px rgba(120, 72, 23, 0.8); opacity: 0; transition: opacity 0.3s, translate 0.3s; pointer-events: none; }
 .room .hint.show { opacity: 1; translate: -50% 0; }
+.room .prompt { bottom: calc(5% + 58px); background: rgba(8, 5, 18, 0.86); }
+.place { position: absolute; z-index: 2; left: 0; right: 0; top: 17%; text-align: center; font: 400 clamp(38px, 5vw, 68px)/1 var(--display); color: var(--gold-hi); text-shadow: 0 3px 0 #1a0f04, 0 0 30px rgba(154, 76, 255, 0.6); opacity: 0; pointer-events: none; }
+.place.on { animation: arrive 4.2s ease both; }
+@keyframes arrive { 0%, 100% { opacity: 0; } 18%, 72% { opacity: 1; } }
 .float { position: absolute; z-index: 2; translate: -50% 0; font: 400 26px/1 var(--label); color: #ecd2ff; text-shadow: 0 2px 0 #1a0636, 0 0 12px #9a4cff; animation: lift 0.9s ease-out forwards; pointer-events: none; }
 @keyframes lift { from { transform: translateY(8px); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(-26px); opacity: 0; } }
 
