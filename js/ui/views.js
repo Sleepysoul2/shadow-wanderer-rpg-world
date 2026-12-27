@@ -103,12 +103,13 @@ SW.views = (() => {
       h("section.panel.options", {}, h("header", {}, h("h2", {}, "Settings")),
         h("label.field", {}, h("span", {}, "Character name"), h("input", { id: "name", maxlength: 24, autocomplete: "off", value: s.name, onchange: (e) => act.rename(e.target.value) })),
         h("label.check", {}, h("input", { id: "calm", type: "checkbox", checked: s.settings.calm, onchange: (e) => act.calm(e.target.checked) }), h("span", {}, h("b", {}, "Still scene"), "Stops the animation. Useful on slow devices or if motion bothers you.")),
+        h("label.check", {}, h("input", { id: "open-all", type: "checkbox", checked: s.settings.all, onchange: (e) => act.openAll(e.target.checked) }), h("span", {}, h("b", {}, "Open all stages (for testing)"), "Lets you walk into Whispering Woods without lighting the great fire or reaching Level 2.")),
         h("p.small", {}, "Music and effect volumes are in the sound panel.")),
       h("section.panel.options", {}, h("header", {}, h("h2", {}, "Your save")),
         h("p", {}, "Progress is kept in this browser only. Clearing your browser data erases it, so download a copy now and then. You can load that copy here or on another device."),
         h("div.actions.start", {}, h("button.btn", { id: "export", onclick: act.exportSave }, "Download save"),
           h("label.btn.ghost", {}, "Load save", h("input.hidden", { id: "import", type: "file", accept: ".json,application/json", onchange: (e) => { act.importSave(e.target.files[0]); e.target.value = ""; } })),
-          h("button.btn.ghost.danger", { id: "reset", onclick: () => form({ title: "Start over?", text: "This erases your level, gold, quests, journal, history and everything found in Whispering Woods in this browser. It can't be undone.", ok: "Erase everything", onsave: act.reset }) }, "Start over"))),
+          h("button.btn.ghost.danger", { id: "reset", onclick: () => form({ title: "Start over?", text: "This erases your level, gold, quests, journal, history and everything found in the adventure in this browser. It can't be undone.", ok: "Erase everything", onsave: act.reset }) }, "Start over"))),
     ];
   }
 

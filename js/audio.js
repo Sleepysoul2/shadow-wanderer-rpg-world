@@ -125,7 +125,12 @@ SW.audio = (() => {
   /* ---- music: slow minor chords, a low drone, sparse harp notes and wind ---- */
   const CHORDS = [[38, 57, 62, 65], [34, 58, 62, 65], [31, 58, 62, 67], [33, 57, 61, 64], [38, 57, 60, 65], [36, 55, 60, 64], [34, 53, 58, 62], [33, 57, 61, 64]];
   const BAR = 6.4;
+  let mode = "calm"; // calm: as ever | cold: almost nothing | warm: fuller, brighter | hush: held breath | fight: a pulse underneath
   function playBar(at, chord) {
+    if (mode === "hush") return;
+    if (mode === "cold") return note(musicBus, { f: hz(chord[0]), at, len: BAR + 1.5, type: "triangle", vol: 0.13, attack: 2.4 });
+    if (mode === "fight") for (let i = 0; i < 16; i++) note(musicBus, { f: hz(chord[0] - (i % 8 === 6 ? 1 : 0)), at: at + (i * BAR) / 16, len: 0.34, type: "sawtooth", vol: i % 4 ? 0.09 : 0.17, cut: 300 });
+    if (mode === "warm") [0, 2, 3, 2].forEach((k, i) => note(musicBus, { f: hz(chord[k] + (k ? 12 : 24)), at: at + (i * BAR) / 4, len: 3, type: "sine", vol: 0.08, attack: 0.02 }));
     note(musicBus, { f: hz(chord[0]), at, len: BAR + 1.5, type: "triangle", vol: 0.2, attack: 1.4 });
     for (const m of chord.slice(1)) for (const cents of [-5, 6]) note(musicBus, { f: hz(m) * 2 ** (cents / 1200), at, len: BAR + 2.5, type: "sawtooth", vol: 0.03, attack: 2.4, cut: 620 });
     for (let i = 0; i < 8; i++) if (Math.random() < (i === 0 ? 0.9 : 0.42)) {
@@ -178,6 +183,17 @@ SW.audio = (() => {
     wind.start();
   }
 
+  // What the music should feel like. Bars are laid down up to four seconds ahead, so what is queued fades under the change
+  function mood(m) {
+    if (m === mode) return;
+    mode = m;
+    if (!timer) return;
+    musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.25);
+    if (m === "hush") return;
+    nextBar = ctx.currentTime + 0.9; schedule();
+    musicBus.gain.setTargetAtTime(set.music, ctx.currentTime + 0.8, 0.5);
+  }
+
   // Call from a click or slider so the browser allows sound
   function apply(settings) {
     Object.assign(set, settings);
@@ -194,5 +210,5 @@ SW.audio = (() => {
       timer = null;
     }
   }
-  return { play, rain, apply };
+  return { play, rain, apply, mood };
 })();

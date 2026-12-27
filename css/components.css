@@ -211,3 +211,6 @@ dialog::backdrop { background: rgba(4, 2, 12, 0.78); }
   .wares { grid-template-columns: 1fr 1fr; gap: 10px; }
   .ware { padding-inline: 8px; }
 }
+
+/* one spark for each quest */
+.spark { display: inline-block; width: 12px; height: 12px; margin-right: 6px; background: #ffb65c; box-shadow: inset 0 0 0 2px #f0913c, inset 0 0 0 4px #ffe9b0; transform: rotate(45deg); }
