@@ -20,16 +20,16 @@ SW.views = (() => {
   function quest(s, q, today, act) {
     const award = Object.hasOwn(s.days[today].done, q.id) && s.days[today].done[q.id], gain = award || D.difficulty[q.diff], run = G.questStreak(s, q.id, today);
     return h("li.quest" + (award ? ".done" : ""), { id: "quest-" + q.id },
-      h("button.seal", { id: "seal-" + q.id, "aria-pressed": String(!!award), "aria-label": `${award ? "Undo" : "Complete"} ${q.title}`, title: award ? "Take back" : "Complete", onclick: (e) => act.toggle(q.id, e.currentTarget) }, award && icon("check", 24)),
-      icon(q.skill, 48),
-      h("div.what", {}, h("h3", {}, q.title), h("p", {}, q.note || D.skills[q.skill].name)),
+      h("button.seal", { id: "seal-" + q.id, "aria-pressed": String(!!award), "aria-label": `${award ? "Undo" : "Complete"} ${q.title}`, title: award ? "Take back" : "Complete", onclick: (e) => act.toggle(q.id, e.currentTarget) }),
+      h("span.socket", {}, icon(q.skill, 48)),
+      h("div.what", {}, h("h3", {}, q.title), h("p", {}, q.note || D.skills[q.skill].name), h("p.diff." + q.diff, {}, icon("gem-" + q.diff, 24), D.difficulty[q.diff].name)),
       h("div.gain", {}, h("span.xp", {}, `+${gain.xp} XP`), h("span.sk", {}, `+${gain.skillXp} ${D.skills[q.skill].name}`), h("span.au", {}, icon("gold"), `${gain.gold}`)),
       h("span.run", { title: `${run} day streak` }, run > 0 && [icon("flame"), String(run)]),
       h("button.edit", { id: "edit-" + q.id, "aria-label": `Edit ${q.title}`, onclick: () => questForm(act, q) }, "Edit"));
   }
   const skillCard = (s, id, full) => {
     const l = G.skill(s, id), k = D.skills[id];
-    return h("li.skill", {}, icon(id, 48), h("div", {}, h("p.split", {}, h("b", {}, k.name), h("span", {}, `Level ${l.level}`)), bar(l.xp, l.need, `${k.name} XP`),
+    return h("li.skill", {}, h("span.socket", {}, icon(id, 48)), h("div", {}, h("p.split", {}, h("b", {}, k.name), h("span", {}, `Level ${l.level}`)), bar(l.xp, l.need, `${k.name} XP`),
       h("p.small.split", {}, h("span", {}, full ? k.hint : ""), h("span", {}, `${l.xp} / ${l.need}`))));
   };
 

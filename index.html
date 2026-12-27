@@ -23,18 +23,22 @@
     </aside>
 
     <main>
+      <div class="scene">
       <section class="stage" id="stage" aria-label="The Shadow Wanderer and the Void Spirit in a moonlit ruin">
         <div class="stage-title"><p id="place">The Moonlit Sanctum</p><p id="today"></p></div>
         <p class="whisper" id="whisper" role="status"></p>
         <div class="rise" id="rise" aria-hidden="true"></div>
         <div class="veil" id="veil">Lighting the braziers…</div>
       </section>
+      <i class="crest" aria-hidden="true"></i>
+      </div>
       <div class="view" id="view"></div>
     </main>
 
     <aside class="right" id="right" aria-label="Your progress"></aside>
   </div>
 
+  <div id="herald" role="status"></div>
   <div class="toasts" id="toasts" role="status"></div>
   <dialog class="panel" id="dialog"></dialog>
   <noscript>Shadow Wanderer needs JavaScript to run.</noscript>
@@ -51,6 +55,7 @@
   <script src="js/core/game.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/scene.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/ui/dom.js"></script>
   <script src="js/ui/panels.js"></script>
   <script src="js/ui/views.js"></script>

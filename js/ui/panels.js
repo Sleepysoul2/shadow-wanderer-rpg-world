@@ -1,6 +1,6 @@
 /* The side columns: character, navigation and sound on the left; calendar, today and records on the right. */
 SW.panels = (() => {
-  const { $, h, icon, bar, num } = SW.dom, G = SW.game, D = SW.data;
+  const { $, h, icon, bar, num, tally } = SW.dom, G = SW.game, D = SW.data;
   const NAV = [["home", "Sanctum", "home"], ["path", "Progression", "path"], ["bazaar", "Bazaar", "bazaar"], ["journal", "Journal", "journal"], ["options", "Settings", "settings"]];
   let month = null, portrait = [];
 
@@ -8,10 +8,10 @@ SW.panels = (() => {
     const lv = G.hero(s);
     if (portrait[0] !== s.equip.cloak) portrait = [s.equip.cloak, SW.wanderer.portrait(SW.cloaks[s.equip.cloak])];
     $("hero").replaceChildren(
-      h("div.face", {}, h("img.px", { src: portrait[1], width: 128, height: 128, alt: "" }), h("b.lv", { title: "Level" }, String(lv.level))),
+      h("div.face", {}, h("img.px", { src: portrait[1], width: 144, height: 144, alt: "" }), h("b.lv", { title: "Level" }, String(lv.level))),
       h("h2", {}, s.name), h("p.rank", {}, `Level ${lv.level} ${G.title(lv.level)}`),
       bar(lv.xp, lv.need, "Character XP"), h("p.small.split", {}, h("span", {}, "XP"), h("span", {}, `${num(lv.xp)} / ${num(lv.need)}`)),
-      h("p.purse", { id: "purse" }, icon("gold"), h("b", {}, num(s.gold)), h("span", {}, "gold"),
+      h("p.purse", { id: "purse" }, icon("gold"), tally("gold", s.gold), h("span", {}, "gold"),
         s.elixirs > 0 && h("span.has", { title: "Elixirs: your next quest gives double XP" }, icon("elixir"), String(s.elixirs)),
         s.wards > 0 && h("span.has", { title: "Streak Wards" }, icon("ward"), String(s.wards))));
   }

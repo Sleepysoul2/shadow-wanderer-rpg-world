@@ -1,7 +1,7 @@
 /* Connects the rules, the save, the scene, the sound and the interface. */
 (() => {
   const { $, h, icon, toast, form } = SW.dom, G = SW.game, D = SW.data;
-  let s = SW.store.load(), today = G.key(), warned = false, whisperTimer;
+  let s = SW.store.load(), today = G.key(), warned = false, whisperTimer, entering;
   s.settings.musicOn = false; // never start music without a click
   const quietMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const isCalm = () => s.settings.calm || quietMotion;
@@ -14,11 +14,22 @@
     }
     render();
   }
+  const PLACES = { home: "The Moonlit Sanctum", path: "The Hall of Ascent", bazaar: "The Night Bazaar", journal: "The Quiet Archive", options: "The Keeper's Desk" };
+  // Plays the page's entrance: the scene lights up and the panels rise one by one
+  function enter() {
+    document.body.classList.remove("enter");
+    void document.body.offsetWidth; // restarts the animation
+    document.body.classList.add("enter");
+    clearTimeout(entering);
+    entering = setTimeout(() => document.body.classList.remove("enter"), 950);
+  }
   const page = () => (Object.hasOwn(SW.views, location.hash.slice(1)) ? location.hash.slice(1) : "home");
   function render() {
     const focus = document.activeElement?.id, view = page();
     G.day(s, today);
     document.body.dataset.page = view;
+    $("place").textContent = PLACES[view];
+    SW.scene.setMood(view);
     $("today").textContent = G.date(today).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
     SW.panels.hero(s);
     SW.panels.nav(view);
@@ -42,25 +53,30 @@
     if (isCalm()) return;
     $("rise").replaceChildren();
     lines.forEach(([text, cls], i) => {
-      const el = h("b." + cls, { style: `top:${i * 40}px;animation-delay:${0.5 + i * 0.22}s` }, text);
+      const el = h("b." + cls, { style: `top:${i * 40}px;animation-delay:${SW.scene.IMPACT + i * 0.2}s` }, text);
       $("rise").append(el);
-      setTimeout(() => el.remove(), 2900 + i * 220);
+      setTimeout(() => el.remove(), 3200 + i * 200);
     });
   }
-  // Sparks and coins that fly from the broken seal to the purse
-  function scatter(x, y) {
-    if (isCalm()) return;
-    const purse = $("purse").getBoundingClientRect(), seen = purse.bottom > 0 && purse.top < innerHeight;
-    for (let i = 0; i < 26; i++) {
-      const coin = i < 6, el = coin ? icon("gold") : h("i"), a = Math.random() * 6.28, r = 30 + Math.random() * 80;
-      el.className = coin ? "px mote coin" : "mote";
-      el.style.left = x + "px";
-      el.style.top = y + "px";
-      document.body.append(el);
-      const out = `translate(${Math.cos(a) * r}px, ${Math.sin(a) * r}px)`;
-      const end = coin && seen ? `translate(${purse.left + 12 - x}px, ${purse.top + 12 - y}px) scale(.7)` : `translate(${Math.cos(a) * r * 1.3}px, ${Math.sin(a) * r + 60}px) scale(0)`;
-      el.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: out, opacity: 1, offset: 0.35, easing: "ease-in" }, { transform: end, opacity: coin && seen ? 1 : 0 }], { duration: coin ? 1000 + i * 60 : 600 + Math.random() * 500, easing: "ease-out" }).onfinish = () => el.remove();
-    }
+  // Big rewards take the middle of the page, one after another
+  const heralds = [];
+  function herald(kind, title, line) {
+    heralds.push([kind, title, line]);
+    if (heralds.length === 1) announce();
+  }
+  function announce() {
+    const [kind, title, line] = heralds[0];
+    $("herald").replaceChildren(h("div.herald", {}, h("i.rays"), h("img.px", { src: SW.icons.emblem(kind), width: 360, height: 192, alt: "" }), h("b", {}, title), h("span", {}, line)));
+    setTimeout(() => {
+      $("herald").replaceChildren();
+      heralds.shift();
+      if (heralds.length) announce();
+    }, 2800);
+  }
+  const middle = (el) => { const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  function coinsTo(from, n) {
+    const purse = $("purse").firstChild, [, y] = middle(purse);
+    if (y > 0 && y < innerHeight) SW.fx.stream(from, middle(purse), 0.9, "coin", n);
   }
 
   const act = {
@@ -73,18 +89,20 @@
         if (!r.ok) return toast(r.why, "gold");
         return commit();
       }
-      const box = seal.getBoundingClientRect(), r = G.complete(s, id, today);
+      const from = middle(seal), r = G.complete(s, id, today);
       if (!r) return;
       commit();
       $("quest-" + id)?.classList.add("struck");
       SW.audio.play(r.levelUp ? "level" : "quest");
       setTimeout(() => SW.audio.play("coin"), 700);
       SW.scene.celebrate(r);
-      scatter(box.left + box.width / 2, box.top + box.height / 2);
+      SW.fx.shatter(...from);
+      SW.fx.stream(from, SW.scene.heart(), SW.scene.IMPACT, "energy", 34);
+      coinsTo(from, 7);
       rise([[`+${r.xp} XP`, "xp"], [`+${r.skillXp} ${D.skills[r.skill].name}`, "sk"], [`+${r.gold} gold`, "au"]]);
-      if (r.levelUp) toast(`Level ${r.levelUp}: ${G.title(r.levelUp)}`, "path", true);
+      if (r.levelUp) setTimeout(herald, 1700, "path", `Level ${r.levelUp}`, G.title(r.levelUp));
       if (r.skillUp) toast(`${D.skills[r.skill].name} rose to level ${r.skillUp}`, r.skill);
-      if (r.allClear) toast(`Every quest complete: +${D.allClear.xp} XP, +${D.allClear.gold} gold`, "done", true);
+      if (r.allClear) setTimeout(herald, 1700, "done", "All quests complete", `+${D.allClear.xp} XP and +${D.allClear.gold} gold`);
       whisperProgress();
     },
     saveQuest(q) {
@@ -106,11 +124,12 @@
       rollover();
       const gold = G.openChest(s, today);
       if (!gold) return;
-      const b = $("chest").getBoundingClientRect();
+      const from = middle($("chest").firstChild);
       commit();
       SW.audio.play("chest");
-      scatter(b.left + 40, b.top + 30);
-      toast(`The chest holds ${gold} gold`, "chestOpen");
+      SW.fx.fountain(...from);
+      setTimeout(coinsTo, 500, from, 14);
+      herald("chestOpen", `${gold} gold`, "from the daily chest");
     },
     buy(item) {
       const r = G.buy(s, item);
@@ -136,7 +155,7 @@
     write(text) { s.journal.unshift({ id: SW.store.id(), at: Date.now(), text }); commit(); },
     burn(id) { form({ title: "Delete this entry?", text: "The page can't be restored.", ok: "Delete entry", onsave: () => { s.journal = s.journal.filter((j) => j.id !== id); commit(); } }); },
     rename(name) { s.name = name.trim().slice(0, 24) || "Wanderer"; commit(); },
-    calm(on) { s.settings.calm = on; SW.scene.setCalm(isCalm()); commit(); },
+    calm(on) { s.settings.calm = on; setCalm(); commit(); },
     sound(k, v) {
       s.settings[k] = v;
       SW.audio.apply(s.settings);
@@ -162,7 +181,7 @@
     SW.audio.apply(s.settings);
     G.openDay(s, today);
     SW.scene.setLook(s.equip);
-    SW.scene.setCalm(isCalm());
+    setCalm();
     location.hash = "home";
     commit();
   }
@@ -178,10 +197,16 @@
     if (used) toast(`${used === 1 ? "A Streak Ward" : used + " Streak Wards"} protected your streak`, "ward", true);
   }
 
-  document.documentElement.style.setProperty("--panel", `url(${SW.icons.panel("#2c2352")})`);
-  document.documentElement.style.setProperty("--wall", `url(${SW.icons.wall()})`);
+  function setCalm() {
+    document.body.classList.toggle("calm", isCalm());
+    SW.scene.setCalm(isCalm());
+    SW.fx.setCalm(isCalm());
+  }
+  for (const [name, url] of SW.icons.css()) document.documentElement.style.setProperty("--" + name, `url(${url})`);
+  document.body.classList.toggle("calm", isCalm());
+  SW.fx.start(isCalm());
   greet();
-  addEventListener("hashchange", () => { SW.audio.play("click"); render(); scrollTo(0, 0); });
+  addEventListener("hashchange", () => { SW.audio.play("click"); render(); enter(); scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rollover(); });
   setInterval(rollover, 30000);
   // another tab saved: use its progress instead of overwriting it
@@ -197,6 +222,7 @@
   setTimeout(async () => {
     await SW.scene.init($("stage"), s.equip, isCalm(), () => { SW.audio.play("spirit"); whisper(pick(D.whispers.idle)); });
     $("veil").classList.add("gone");
+    enter();
     setTimeout(whisperProgress, 900);
   }, 30);
 })();
