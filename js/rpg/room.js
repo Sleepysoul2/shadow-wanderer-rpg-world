@@ -58,8 +58,8 @@ SW.room = (() => {
     L.shafts = [];
     const fire = (x, y, k, kind) => { light(L.play, x, y - 18, 300 * k, 0x9a4cff, kind === "lit" ? 0 : 0.42, kind); const s = sprite(L.flames[0], L.play, { x, y }); s.anchor.set(0.5, 0.95); s.scale.set(k); return s; };
     L.sky = add(layer(0.05, 0.05)); sprite(tex(art.layers.sky), L.sky); L.sky.children[0].y = S.TOP; light(L.sky, ...S.MOON, 190, 0x7d92ff, 0.42, "slow");
-    L.far = add(layer(0.2, 0.15)); sprite(tex(art.layers.far), L.far, { y: S.TOP }); fog(L.far, 0, 150, 0.5, 5, 1760);
-    L.mid = add(layer(0.5, 0.4)); const trunks = tex(art.layers.mid); for (const x of [0, MID]) sprite(trunks, L.mid, { x, y: S.TOP }); fog(L.mid, 1, 176, 0.85, -8, MID * 2);
+    L.far = add(layer(0.2, 0.15)); sprite(tex(art.layers.far), L.far, { y: S.TOP }); fog(L.far, 0, 150, 0.5, 5, 1880);
+    L.mid = add(layer(0.5, 0.4)); const trunks = tex(art.layers.mid); for (const x of [0, MID, MID * 2]) sprite(trunks, L.mid, { x, y: S.TOP }); fog(L.mid, 1, 176, 0.85, -8, MID * 3);
     L.play = add(layer(1)); L.pieces = art.pieces.map((q) => sprite(tex(q.canvas), L.play, { x: q.x, y: q.y }));
     for (const [x, y] of F.LANTERNS) { light(L.play, x, y, 120, 0xff9a40, 0.5, "fire"); light(L.play, x, y, 34, 0xffe0a0, 0.8, "fire"); }
     for (const [x, y, k] of F.CRYSTALS) light(L.play, x, y - 14, 84 * k, 0x8b3cff, 0.5, "slow");
@@ -71,14 +71,14 @@ SW.room = (() => {
     L.decals = new PIXI.Container(); L.shadow = new PIXI.Container(); L.foes = new PIXI.Container(); L.hero = new PIXI.Container(); L.fx = new PIXI.Container();
     L.cover = new PIXI.Container(); sprite(tex(art.cover.canvas), L.cover, { x: art.cover.x, y: art.cover.y });
     L.play.addChild(L.decals, L.shadow, L.foes, L.hero, L.cover, L.fx);
-    L.near = new PIXI.Container(); root.addChild(L.near); L.mist = fog(L.near, 0, 0, 0.62, 13, 900); L.mist.f = 1.12;
+    L.near = new PIXI.Container(); root.addChild(L.near); L.mist = fog(L.near, 0, 0, 0.62, 13, 1060); L.mist.f = 1.12;
     L.rain = new PIXI.Container(); root.addChild(L.rain);
     L.front = new PIXI.Container(); root.addChild(L.front);
     const near = tex(art.trunk);
     for (const x of [90, 3150, 5240]) sprite(near, L.front, { x: x - 210 }); // never in front of a fight
-    L.reeds = new PIXI.TilingSprite({ texture: tex(art.layers.reeds), width: 900, height: 84 }); root.addChild(L.reeds);
+    L.reeds = new PIXI.TilingSprite({ texture: tex(art.layers.reeds), width: 1060, height: 84 }); root.addChild(L.reeds);
     L.white = sprite(PIXI.Texture.WHITE, root, { alpha: 0, tint: 0xb9c4ff, blendMode: "add" });
-    for (let i = 0; i < 150; i++) { const s = sprite(PIXI.Texture.WHITE, L.rain, { tint: 0xa8b4e8, width: 1, height: 7 + (i % 5) * 3, rotation: 0.16, alpha: 0.1 + (i % 4) * 0.05 }); drops.push({ s, x: Math.random() * 900, y: Math.random() * 400, v: 380 + (i % 7) * 34, d: 0.7 + (i % 3) * 0.3 }); }
+    for (let i = 0; i < 150; i++) { const s = sprite(PIXI.Texture.WHITE, L.rain, { tint: 0xa8b4e8, width: 1, height: 7 + (i % 5) * 3, rotation: 0.16, alpha: 0.1 + (i % 4) * 0.05 }); drops.push({ s, x: Math.random() * 1060, y: Math.random() * 480, v: 380 + (i % 7) * 34, d: 0.7 + (i % 3) * 0.3 }); }
     // the spirit: body, light, and a place to be
     const c = document.createElement("canvas"); c.width = A.SW; c.height = A.SH;
     sp = { c, g: c.getContext("2d"), t: 0, x: 40, y: 180, vx: 0, vy: 0, power: 0, fear: 0, look: [1, 0], tex: tex(c), alert: 0 };
@@ -258,13 +258,15 @@ SW.room = (() => {
   function resize() {
     const dpr = window.devicePixelRatio || 1, W = Math.round(el.clientWidth * dpr), H = Math.round(el.clientHeight * dpr);
     view.dpr = dpr;
-    view.s = Math.max(1, Math.round(H / 384), Math.ceil(W / 880)); // whole-number zoom keeps every pixel square
+    const whole = Math.max(2, Math.ceil(H / 320), Math.ceil(W / 700)); // the first room's zoom
+    view.s = Math.round(whole * 1.4) / 2; // 25 to 33% smaller than that, in whole or half steps
     view.w = W / view.s;
     view.h = H / view.s;
-    const k = view.s < 4 ? 1 : view.s % 3 === 0 ? 3 : view.s % 2 === 0 ? 2 : 1; // big screens: draw smaller and let the browser enlarge the pixels
-    view.r = view.s / k;
-    app.renderer.resize(Math.ceil(W / k), Math.ceil(H / k));
-    app.canvas.style.cssText = `width:${(Math.ceil(W / k) * k) / dpr}px;height:${(Math.ceil(H / k) * k) / dpr}px`;
+    const half = view.s % 1, k = half || view.s < 4 ? 1 : view.s % 3 === 0 ? 3 : view.s % 2 === 0 ? 2 : 1; // big screens: draw smaller and let the browser enlarge the pixels
+    view.r = Math.ceil(view.s) / k; // a half step is drawn one size up and eased down, so every pixel keeps the same size
+    const cw = Math.ceil(view.w), ch = Math.ceil(view.h);
+    app.renderer.resize(cw * view.r, ch * view.r);
+    app.canvas.style.cssText = `width:${(cw * view.s) / dpr}px;height:${(ch * view.s) / dpr}px;image-rendering:${half ? "auto" : "pixelated"}`;
     root.scale.set(view.r);
     L.white.width = view.w; L.white.height = view.h;
     L.mist.width = L.reeds.width = view.w + 2;
@@ -368,7 +370,7 @@ SW.room = (() => {
       d.y += d.v * dt; d.x -= d.v * 0.16 * dt;
       const sx = ((d.x - cam.x * d.d) % (view.w + 60) + view.w + 60) % (view.w + 60) - 30;
       const g = G + F.floor(sx + cam.x, -999) - cam.y + (d.v % 40) - 8;
-      if (d.y > g) { if (Math.random() < 0.22) bit(sx + cam.x, g + cam.y, R(-18, 18), R(-34, -16), 0.18, 0x93a2e0, 1, { g: 260 }); d.y = R(-60, -10); d.x = Math.random() * 900; }
+      if (d.y > g) { if (Math.random() < 0.22) bit(sx + cam.x, g + cam.y, R(-18, 18), R(-34, -16), 0.18, 0x93a2e0, 1, { g: 260 }); d.y = R(-60, -10); d.x = Math.random() * 1060; }
       d.s.position.set(sx, d.y);
     }
     for (const [x, y] of F.LANTERNS) if (Math.random() < 0.04 && Math.abs(x - cam.x - view.w / 2) < view.w) bit(x + R(-4, 4), y - 8, R(-6, 6), R(-28, -12), R(0.6, 1.2), 0xffb45a, 1, { sway: 8 });

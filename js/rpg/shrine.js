@@ -26,7 +26,7 @@ SW.shrine = (() => {
   }
 
   function sky() {
-    const w = 1100, p = new Painter(w, H - TOP, 0, TOP);
+    const w = 1270, p = new Painter(w, H - TOP, 0, TOP);
     for (let y = TOP; y < H; y++) for (let x = 0; x < w; x++) {
       const d = Math.hypot(x - MOON[0], y - MOON[1]), c = fbm(x / 90 + y / 160, y / 26, 5), c2 = fbm(x / 34 + 9, y / 13, 3);
       let v = 0.13 + (Math.max(y, -40) / H) * 0.42 + (c - 0.5) * 0.5 + (c2 - 0.5) * 0.12 + Math.exp(-d / 82) * 0.5;
@@ -37,7 +37,7 @@ SW.shrine = (() => {
     return p.canvas();
   }
   function far() { // the drowned spire of Broken Crown Keep over dead treetops
-    const w = 1760, p = new Painter(w, H - TOP, 0, TOP), st = (base) => ({ ramp: MIST, base, bevel: 5, gain: 0.16, grain: 0.05, dither: 0.6, edge: 0.03 });
+    const w = 1880, p = new Painter(w, H - TOP, 0, TOP), st = (base) => ({ ramp: MIST, base, bevel: 5, gain: 0.16, grain: 0.05, dither: 0.6, edge: 0.03 });
     for (let x = 0; x < w; x++) { const top = 168 - (fbm(x / 110, 2, 4) - 0.4) * 96; for (let y = top | 0; y < H; y++) p.ramp(x, y, MIST, 0.31 + (y - top) / 260 + (noise(x / 14, y / 5) - 0.5) * 0.05, 0.7); }
     const spire = (X, y, a, h, x = X - 210) => p.shape([[x - a, y + h, 1], [x - a, y, 1], [x - a - 2, y - 2, 1], [x, y - a * 3.4, 1], [x + a + 2, y - 2, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.27));
     spire(566, 104, 9, 120); spire(596, 86, 13, 140); spire(628, 118, 8, 110); spire(544, 132, 6, 90); spire(650, 140, 6, 70);
