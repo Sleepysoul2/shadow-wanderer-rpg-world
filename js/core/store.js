@@ -11,7 +11,7 @@ SW.store = (() => {
     rewards: D.startingRewards.map((r) => ({ id: id(), ...r })),
     days: {}, journal: [], log: [],
     owned: ["cloak-violet", "spirit-violet"], equip: { cloak: "violet", spirit: "violet" },
-    settings: { musicOn: false, music: 0.5, sfxOn: false, sfx: 0.6, calm: false },
+    settings: { musicOn: false, music: 0.5, sfxOn: false, sfx: 0.6, calm: false, all: false },
   });
 
   // Rebuilds a save field by field, so an old, edited or damaged file can't break the game.
@@ -45,7 +45,7 @@ SW.store = (() => {
     }
     for (const kind of ["cloak", "spirit"]) if (s.owned.includes(`${kind}-${obj(raw.equip)[kind]}`)) s.equip[kind] = raw.equip[kind];
     const o = obj(raw.settings);
-    s.settings = { musicOn: !!o.musicOn, music: vol(o.music, 0.5), sfxOn: !!o.sfxOn, sfx: vol(o.sfx, 0.6), calm: !!o.calm };
+    s.settings = { musicOn: !!o.musicOn, music: vol(o.music, 0.5), sfxOn: !!o.sfxOn, sfx: vol(o.sfx, 0.6), calm: !!o.calm, all: !!o.all };
     return s;
   }
 
@@ -73,7 +73,8 @@ SW.store = (() => {
 
   /* What the adventure remembers lives in its own record, so the quests' save never changes for it */
   function cleanWoods(raw) {
-    const o = raw && typeof raw === "object" && raw.v === 1 ? raw : {}, n = (v, max = 9999) => (Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0);
+    const o = raw && typeof raw === "object" && raw.v === 1 ? raw : { rest: "wake" }, // no record yet: the story begins in the village
+      n = (v, max = 9999) => (Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0);
     const list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && x.length < 40))].slice(0, 400) : []);
     return { v: 1, wave: n(o.wave, 3), lit: o.lit === true, rest: typeof o.rest === "string" ? o.rest.slice(0, 20) : "shrine", taken: list(o.taken), seen: list(o.seen), ember: n(o.ember, 4), cap: n(o.cap), shard: n(o.shard), iron: n(o.iron), key: o.key === true };
   }

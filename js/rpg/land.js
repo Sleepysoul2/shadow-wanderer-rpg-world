@@ -1,10 +1,11 @@
 /* The lie of the land: every height, ledge and landmark, shared by the rules, the picture and the tests.
    Heights are measured from the shrine floor; negative is up. To grow the world, add points and landmarks. */
 SW.land = (() => {
-  const W = 11520, END = 17920; // the open woods end at W; the places under the ground lie beyond it, out of sight
+  const W = 11520, END = 21760; // the open woods end at W; the places under the ground, and the village, lie beyond it, out of sight
+  const VILLAGE = 18560, WAKE = 18742, HEARTH = 21100; // The Last Hearth: where it starts, where you wake, and its great fire
   // the ground, left to right; two points at one x make a cliff
   const LINE = [[0, 0], [1270, 0], [1500, 36], [2010, 36], [2180, -6], [2200, -6], [2200, -48], [2330, -64], [2520, -64], [2710, 0], [3200, 0], [3200, 150], [3640, 150], [3940, 0], [4010, 0], [4210, -36], [5420, -36], [5660, -60], [5860, -60], [6260, 170], [6600, 176], [6900, 160], [7300, 184], [7600, 170], [7900, 170], [8340, -30], [8560, -44], [9900, -44], [10200, -110], [10480, -150], [W, -150],
-    [12800, -150], [12800, 0], [13300, 0], [13420, 60], [13920, 60], [14040, 20], [15360, 20], [15360, 0], [15800, 40], [17280, 40], [17280, 0], [END, 0]];
+    [12800, -150], [12800, 0], [13300, 0], [13420, 60], [13920, 60], [14040, 20], [15360, 20], [15360, 0], [15800, 40], [17280, 40], [17280, 0], [VILLAGE, 0], [19980, 0], [20060, 44], [20180, 44], [20260, 0], [END, 0]];
   // ledges: solid from above only. `drop` marks where you can let yourself fall through
   const LEDGES = [
     { l: 566, r: 654, y: -46 }, { l: 838, r: 912, y: -50 },
@@ -16,23 +17,28 @@ SW.land = (() => {
     // Ashmere: up the crates, over the roofs, into the bell tower
     ...[[8874, 8912, -88], [8936, 9060, -134], [9122, 9246, -140], [9296, 9330, -176], [9366, 9434, -222]].map(([l, r, y], i) => ({ l, r, y, wood: i, drop: [l, r] })),
     { l: 11030, r: 11086, y: -200, rubble: true, drop: [11030, 11086] }, { l: 11110, r: 11190, y: -246, rubble: true, drop: [11110, 11190] },
+    // the village's broken footbridge: a gap to jump, over a bed you can walk out of
+    { l: 19962, r: 20066, y: 0, plank: true, drop: [19990, 20066] }, { l: 20138, r: 20278, y: 0, plank: true, drop: [20138, 20250] },
     // the Bell Crypt and the Howling Den
     { l: 13424, r: 13480, y: 14, rubble: true, drop: [13424, 13480] }, { l: 13520, r: 13740, y: -32, rubble: true, drop: [13520, 13740] },
     { l: 15560, r: 15620, y: -34, rubble: true, drop: [15560, 15620] }, { l: 15650, r: 15760, y: -72, rubble: true, drop: [15650, 15760] },
   ];
   // Where the world is cut into separate places, and what each looks like
-  const SPACES = [{ id: "woods", l: 0, r: W }, { id: "crypt", l: 12800, r: 14720 }, { id: "den", l: 15360, r: 16640 }, { id: "cell", l: 17280, r: END }];
-  const space = (x) => SPACES.find((q) => x < q.r + 200) || SPACES[3];
-  // Ways between places. `need` is something to hold, `crack` is a wall a heavy blow brings down
+  const SPACES = [{ id: "woods", l: 0, r: W }, { id: "crypt", l: 12800, r: 14720 }, { id: "den", l: 15360, r: 16640 }, { id: "cell", l: 17280, r: 17920 }, { id: "hearth", l: VILLAGE, r: END }];
+  const space = (x) => SPACES.find((q) => x < q.r + 200) || SPACES[SPACES.length - 1];
+  // Ways between places. `need` is something to hold, `crack` is a wall a heavy blow brings down,
+  // `stage` needs the great fire lit and that level, `shut` is a stage that isn't built yet
   const DOORS = [
     { id: "crypt", x: 9400, to: 12890, text: "Go down into the crypt", need: "key", locked: "The crypt is locked. The sexton carried the key, and fled into the ravine." },
     { id: "crypt-out", x: 12880, to: 9400, text: "Climb back to Ashmere" },
     { id: "den", x: 7364, to: 15460, text: "Crawl into the den" }, { id: "den-out", x: 15440, to: 7364, text: "Crawl back out" },
     { id: "cell", x: 6590, to: 17400, text: "Enter the hidden cell", crack: true }, { id: "cell-out", x: 17380, to: 6590, text: "Leave the cell" },
+    { id: "road", x: 21640, to: 130, text: "Take the road to Whispering Woods", stage: 2 }, { id: "road-back", x: 70, to: 21600, text: "Go back to The Last Hearth" },
+    { id: "chapel", x: 11384, text: "Look down the broken stair", shut: true, locked: "Far below, one window burns in the Sunken Chapel. That is Stage 3, and it isn\u2019t built yet." },
   ];
   const GATE = 5044, THORNS = 9790, BELL = 14500, BRINK = 11400; // the watch gate, the thorn wall, and the bell that withers it
   // Fires to rest at. Falling brings you back to the last one
-  const FIRES = [{ id: "shrine", x: 1120, name: "the shrine" }, { id: "watch", x: 4980, name: "the old watch" }, { id: "ashmere", x: 8620, name: "Ashmere" }];
+  const FIRES = [{ id: "shrine", x: 1120, name: "the shrine" }, { id: "watch", x: 4980, name: "the old watch" }, { id: "ashmere", x: 8620, name: "Ashmere" }, { id: "hearth", x: HEARTH, name: "the great fire" }];
   // Those who live here: kind, x, the stretch they keep to, and their height when it isn't the ground
   const ROAM = [
     ["wretched", 5570, 5180, 5850],
@@ -42,11 +48,13 @@ SW.land = (() => {
     ["sentinel", 10420, 10140, 10700], ["mourner", 10760, 10540, 11000], ["sentinel", 11000, 10700, 11200],
     ["hollowed", 13180, 13010, 13400], ["mourner", 13660, 13500, 13860], ["sentinel", 13800, 13440, 13980],
     ["wretched", 15700, 15560, 15930], ["wretched", 15860, 15560, 15930], ["wretched", 15900, 15560, 15930],
+    ["shade", 19660, 19480, 19900], ["shade", 20430, 20310, 20560], ["shade", 20680, 20570, 20800], // they are gone once the great fire burns
   ];
   // Fights that close the way until they are over. Won once, they stay won
   const LAIRS = [
     { id: "warden", name: "The Bell Warden", kind: "warden", x: 14440, at: [14150, 14690], gate: [14070, 14690] },
     { id: "alpha", name: "The Pale Mother", kind: "alpha", x: 16420, at: [16060, 16610], gate: [15970, 16610] },
+    { id: "whisperer", name: "The Whisperer", kind: "whisperer", x: 10985, at: [10800, 11020], gate: [10470, 11024] },
   ];
   // Things to find. y is given when it isn't the ground
   const FINDS = [
@@ -68,9 +76,14 @@ SW.land = (() => {
     { id: "l-cell", kind: "lore", x: 17560, name: "The Keeper’s Wall", text: "Six weapons, six vows, one light divided between them. The seventh hand carries none of them, and walks out of the shrine with violet eyes." },
     { id: "l-king", kind: "lore", x: 10620, name: "The Fallen King", text: "Here lies the face of the one who sold the dawn. The Hollow Depths took his name. The Sunken Chapel took his prayers." },
     { id: "l-bridge", kind: "lore", x: 11340, name: "The Broken Bridge", text: "Broken Crown Keep lies across the gap. Its windows are lit. No one has crossed since the bridge fell." },
+    { id: "l-decree", kind: "lore", x: 21440, name: "Notice on the Town Gate", text: "By order of the crown, the great fire is to be fed by no hand but the king\u2019s." },
+    { id: "l-hunter", kind: "lore", x: 2610, name: "A Hunter\u2019s Book", text: "The trees began to whisper the night the fire died. They say one word, over and over. It sounds like sorry." },
   ];
   // Names that rise the first time you arrive
-  const PLACES = [["stones", "The Silent Stones", 2300, 2560], ["watch", "The Old Watch", 4790, 5110], ["cross", "The Hanging Crossroads", 5400, 5840], ["ravine", "The Weeping Ravine", 6120, 8050, 90, 999], ["aqueduct", "The Broken Aqueduct", 5970, 7980, -400, -100], ["ashmere", "Ashmere, the Emptied Village", 8440, 9740], ["king", "The King\u2019s Road", 9960, 10900], ["bridge", "The Broken Bridge", 11180, W], ["crypt", "The Bell Crypt", 12800, 14060], ["den", "The Howling Den", 15360, 16640], ["cell", "The Keeper\u2019s Cell", 17280, END]];
+  const PLACES = [["stones", "The Silent Stones", 2300, 2560], ["watch", "The Old Watch", 4790, 5110], ["cross", "The Hanging Crossroads", 5400, 5840], ["ravine", "The Weeping Ravine", 6120, 8050, 90, 999], ["aqueduct", "The Broken Aqueduct", 5970, 7980, -400, -100], ["ashmere", "Ashmere, the Emptied Village", 8440, 9740], ["king", "The King\u2019s Road", 9960, 10900], ["bridge", "The Broken Bridge", 11180, W], ["crypt", "The Bell Crypt", 12800, 14060], ["den", "The Howling Den", 15360, 16640], ["cell", "The Keeper\u2019s Cell", 17280, 17920],
+    ["homes", "The Last Hearth", VILLAGE, 19300], ["well", "The Old Well", 19480, 19760], ["footbridge", "The Village Bridge", 19940, 20300], ["square", "The Great Fire", 20880, 21320]];
+  // People, and what has to be true for them to be standing there
+  const FOLK = [{ id: "tam", x: HEARTH + 74, after: "hearth" }, { id: "silas", x: 11090, after: "whisperer", until: "silas" }, { id: "silas", x: HEARTH - 96, after: "silas" }];
   // When the Wanderer passes `at`, the wave wakes
   const WAVES = [
     { at: 1610, foes: [["hollowed", 1800]], gate: [1460, 2000] },
@@ -96,5 +109,5 @@ SW.land = (() => {
     return best;
   }
   const inHollow = (x, y) => x > HOLLOW.l && x < HOLLOW.r + 6 && y > 40;
-  return { W, END, SPACES, space, DOORS, GATE, THORNS, BELL, BRINK, FIRES, ROAM, LAIRS, FINDS, PLACES, LINE, LEDGES, WAVES, LANTERNS, CRYSTALS, HOLLOW, BEACON, START, ground, floor, inHollow };
+  return { W, END, VILLAGE, WAKE, HEARTH, FOLK, SPACES, space, DOORS, GATE, THORNS, BELL, BRINK, FIRES, ROAM, LAIRS, FINDS, PLACES, LINE, LEDGES, WAVES, LANTERNS, CRYSTALS, HOLLOW, BEACON, START, ground, floor, inHollow };
 })();

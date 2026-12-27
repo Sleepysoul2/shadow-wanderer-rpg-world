@@ -203,7 +203,7 @@
     w = orb(); run(w, 0.05); run(w, 0.05, { attack: true }); same([run(w, 0.4).includes("snuff"), w.hero.hp], [true, 100]);
   });
   test("a great foe closes the way, changes at half health, and stays beaten", () => {
-    for (const q of L.LAIRS) {
+    for (const q of L.LAIRS.filter((k) => k.id !== "whisperer")) {
       const w = C.create(4, 3, lit()), f = w.foes.find((k) => k.lair === q.id); w.foes = [f]; w.gate = [0, L.END]; Object.assign(w.hero, { x: (q.at[0] + q.at[1]) / 2 - 120, y: L.ground(q.at[0]) });
       same([run(w, 0.05).includes("lair"), w.gate], [true, q.gate]);
       f.armour = false; f.hp = f.max * 0.4; Object.assign(f, { state: "idle", wait: 9 });
@@ -218,6 +218,64 @@
     for (let i = 0; i < 400; i++) { w.hero.hp = 100; w.hero.inv = 1; w.hero.x = 6500 + i; w.hero.y = L.ground(w.hero.x); C.step(w); w.events.length = 0; for (const q of w.foes) if (q.home && (q.x < q.home[0] - 1 || q.x > q.home[1] + 1)) throw new Error(q.kind + " strayed"); }
     f.state = "gone"; Object.assign(w.hero, { x: 4980, y: L.ground(4980), ground: true }); run(w, 0.05); run(w, 0.05, { interact: true });
     same([w.log.rest, w.foes.filter((q) => q.kind === "wretched" && q.home[0] === 6200).length, w.foes.some((q) => q.state === "gone")], ["watch", 1, false]);
+  });
+  // Stage 1, the spark, and the end of Stage 2
+  const town = (who, more = {}) => { const w = C.create(5, 0, { ...C.blank(), rest: "wake", ...more }, who); w.foes = []; return w; };
+  test("a new record begins in the village, and an old one stays where it was", () => {
+    const w = C.create(1, 0, SW.store.cleanWoods(null)); same([w.hero.x, L.space(w.hero.x).id], [L.WAKE, "hearth"]);
+    const old = SW.store.cleanWoods({ v: 1, wave: 2, lit: false, rest: "shrine", taken: [], seen: ["stones"], ember: 0, cap: 0, shard: 0, iron: 0, key: false });
+    same([old.rest, L.space(C.create(1, 2, old).hero.x).id], ["shrine", "woods"]);
+    same(C.create(1, 3, lit()).hero.x, 5014);
+  });
+  test("a spark comes from each quest, and undo is refused once the fire has it", (s) => {
+    same(G.sparks(s, []), 0);
+    G.complete(s, first(s), T); same([G.sparks(s, []), G.sparks(s, ["hearth"])], [1, 0]);
+    const no = G.undo(s, first(s), T, ["hearth"]); same([no.ok, no.why.includes("spark"), s.totalXp], [false, true, 60]);
+    G.complete(s, s.quests[1].id, T); same(G.undo(s, first(s), T, ["hearth"]).ok, true);
+    same(G.undo(s, s.quests[1].id, T, []).ok, true);
+  });
+  test("the great fire needs a spark, takes one, and stays lit", () => {
+    let w = town({}); w.hero.x = L.HEARTH; const seen = run(w, 0.05); same([C.target(w).act, w.log.rest], ["kindle", "hearth"]);
+    same(run(w, 0.05, { interact: true }).includes("cold"), true); same(C.has(w, "hearth"), false);
+    w = town({ sparks: 1 }); w.hero.x = L.HEARTH; run(w, 0.05, { interact: true }); same(run(w, 1).includes("kindle"), true);
+    same([C.has(w, "hearth"), w.sparks, w.lit], [true, 0, 0]);
+    const again = C.create(1, 0, SW.store.cleanWoods(JSON.parse(JSON.stringify(w.log)))); same([again.hearth, again.foes.some((f) => f.kind === "shade")], [1, false]);
+  });
+  test("the road to the woods needs the fire and Level 2, unless every stage is open", () => {
+    const go = (who, taken) => { const w = town(who, { taken }); w.hero.x = 21640; return [run(w, 0.05, { interact: true }).includes("door"), w]; };
+    same([go({ level: 5 }, [])[0], go({ level: 1 }, ["hearth"])[0], go({ level: 2 }, ["hearth"])[0], go({ level: 1, all: true }, [])[0], go({ level: 1 }, ["hearth", "open-road"])[0], go({ level: 1 }, ["open-road-back"])[0]], [false, false, true, true, true, true]); // the last: an old save that walked back from the woods is never shut in
+    const w = go({ level: 2 }, ["hearth"])[1]; C.enter(w, "road"); same([L.space(w.hero.x).id, w.log.rest, w.gate[1], w.fighting], ["woods", "shrine", 2000, undefined]);
+    C.enter(w, "road-back"); run(w, 0.5); same([L.space(w.hero.x).id, w.fighting], ["hearth", undefined]);
+  });
+  test("the village can be walked from end to end, over the bridge or through the bed", () => {
+    let w = town({}); w.hero.x = 19900; run(w, 7, { move: 1 }); same(w.hero.x > 20600, true);
+    w = town({}); Object.assign(w.hero, { x: 20050, vx: 168 }); run(w, 0.7, { move: 1, jump: true }); run(w, 0.2); same([w.hero.y, w.hero.x > 20138], [0, true]);
+    w = town({}); w.hero.x = 20500; run(w, 8, { move: -1 }); same(w.hero.x < 19800, true);
+  });
+  test("a Shade warns, can be sidestepped, and lies open after a miss", () => {
+    const shade = (met) => { const w = town({}, met ? { taken: ["met-shade"] } : {}), v = C.create(5, 0, { ...C.blank(), rest: "wake" }).foes.find((f) => f.kind === "shade"); w.foes = [v]; Object.assign(v, { x: 19660, aware: true, wait: 0 }); w.hero.x = 19580; return [w, v]; };
+    let [w, f] = shade(true); run(w, 0.05); same(f.state, "rear"); run(w, 1.2); same(w.hero.hp, 90);
+    [w, f] = shade(false); run(w, 0.9); same(f.state, "rear");
+    [w, f] = shade(true); run(w, 0.6); w.hero.x = 19400; run(w, 0.8); same([f.state, w.hero.hp], ["skid", 100]);
+    w.hero.x = f.x - 30; w.hero.face = 1; for (let i = 0; i < 3; i++) { run(w, 0.05, { attack: true }); run(w, 0.4); } same(f.hp <= 0, true);
+  });
+  const whisper = (more = {}) => { const w = C.create(4, 3, lit({ taken: ["bell"], ...more })), f = w.foes.find((k) => k.kind === "whisperer"); w.foes = [f]; Object.assign(w.hero, { x: 10830, y: L.ground(10830) }); return [w, f]; };
+  test("the Whisperer is revealed before it fights, and nobody can act until then", () => {
+    let [w, f] = whisper(); same(run(w, 0.05).includes("reveal"), true); const x = w.hero.x; run(w, 4, { move: 1, attack: true }); same([w.hero.x, f.state, w.fighting], [x, "reveal", true]);
+    run(w, 1); same(f.state !== "reveal", true);
+    [w] = whisper({ taken: ["bell", "met-whisperer"] }); run(w, 0.05); same(w.hush < 2, true); // short after the first time
+  });
+  test("its arm can be jumped, its fall can be left, and the shadows show before they rise", () => {
+    const set = (state, x, jump) => { const [w, f] = whisper({ taken: ["bell", "met-whisperer"] }); run(w, 1.7); Object.assign(f, { x: 10900, state, t: 0, did: false, wait: 9, face: -1 }); w.holder = f.id; w.turn = 9; w.hero.x = x; if (state === "rake") { run(w, C.RAKE.warn - 0.02); run(w, 0.55, { jump }); } else run(w, 1.6, state === "loom" && jump ? { move: -1 } : {}); return w.hero.hp; };
+    same([set("rake", 10780), set("rake", 10780, true), set("loom", 10780), set("loom", 10780, true)], [82, 100, 74, 100]);
+    const [w] = whisper({ taken: ["bell", "met-whisperer"] }); run(w, 1.7); w.turn = 9; w.pools.push({ x: w.hero.x, y: w.hero.y, t: 0 }); run(w, C.POOL.warn - 0.05); same(w.hero.hp, 100); run(w, 0.3); same(w.hero.hp, 86);
+  });
+  test("the Whisperer changes twice, stays beaten, and Silas waits behind it", () => {
+    const [w, f] = whisper(); run(w, 5); w.turn = 99; f.hp = f.max * 0.6; same(run(w, 0.1).includes("phase"), true); f.hp = f.max * 0.3; run(w, 0.1); same(f.phase, 2);
+    Object.assign(f, { hp: 0, state: "die", t: 0 }); same(run(w, 0.1).includes("slain"), true); same(run(w, 3).length >= 0 && f.state, "die"); run(w, 1.5); same(f.state, "gone");
+    w.hero.x = 11090; same(C.target(w), { act: "talk", ...L.FOLK[1] }); w.hero.x = 11390; run(w, 0.05, {}); same(C.target(w).id, "chapel");
+    same(run(w, 0.05, { interact: true }).includes("locked"), true);
+    same(C.create(4, 3, w.log).foes.some((k) => k.lair === "whisperer"), false);
   });
   document.title = failed ? `${failed} failed` : "All checks passed";
 </script>

@@ -88,12 +88,18 @@ SW.game = (() => {
     return { ...award, allClear, levelUp: after > before ? after : 0, skillUp: skillAfter > skillBefore ? skillAfter : 0 };
   }
 
-  // Takes back a quest ticked by mistake, unless its gold is already spent.
-  function undo(s, id, today) {
+  // One spark for every quest ever completed, less what the village has been given. taken: the adventure's own list
+  const spent = (taken = []) => taken.reduce((n, id) => n + (Object.hasOwn(D.sparks, id) ? D.sparks[id] : 0), 0);
+  const quests = (s) => Object.values(s.days).reduce((n, d) => n + count(d), 0);
+  const sparks = (s, taken) => Math.max(0, quests(s) - spent(taken));
+
+  // Takes back a quest ticked by mistake, unless its gold or its spark is already spent.
+  function undo(s, id, today, taken = []) {
     const d = day(s, today), a = Object.hasOwn(d.done, id) && d.done[id];
     if (!a) return { ok: false, why: "That quest isn't complete." };
     const gold = a.gold + (d.bonus ? D.allClear.gold : 0);
     if (s.gold < gold) return { ok: false, why: "You already spent the gold from that quest." };
+    if (spent(taken) && !sparks(s, taken)) return { ok: false, why: "The spark from that quest is already burning in the great fire." };
     s.gold -= gold;
     s.goldEarned -= gold;
     s.totalXp = Math.max(0, s.totalXp - a.xp - (d.bonus ? D.allClear.xp : 0));
@@ -140,5 +146,5 @@ SW.game = (() => {
     return { ok: true, title: r.title };
   }
 
-  return { key, date, shift, hero, skill, title, day, count, streak, questStreak, openDay, syncTotal, complete, undo, chestGold, openChest, buy, claim, log };
+  return { key, date, shift, hero, skill, title, day, count, streak, questStreak, openDay, syncTotal, complete, undo, sparks, chestGold, openChest, buy, claim, log };
 })();

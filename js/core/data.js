@@ -17,12 +17,14 @@ SW.data = {
   },
   // Given once a day, when every quest is complete
   allClear: { xp: 40, gold: 40 },
+  // What each repair in the village costs. The key is what the adventure remembers once it is done
+  sparks: { hearth: 1 },
   // Daily chest gold by streak day, repeating every 7 days
   chest: [15, 20, 25, 35, 45, 60, 100],
   charXp: (level) => 100 + (level - 1) * 50, // XP needed to leave this level
   skillXp: (level) => 50 + (level - 1) * 25,
   titles: [
-    [1, "Nameless Shade"], [3, "Duskwalker"], [5, "Veil Warden"], [8, "Umbral Knight"], [12, "Voidbound"], [16, "Herald of Night"], [20, "Eclipse Sovereign"],
+    [1, "Lost Wanderer"], [3, "Duskwalker"], [5, "Veil Warden"], [8, "Umbral Knight"], [12, "Voidbound"], [16, "Herald of Night"], [20, "Eclipse Sovereign"],
   ],
   startingQuests: [
     { title: "Train the Body", note: "Exercise for 30 minutes", skill: "strength", diff: "hard" },
