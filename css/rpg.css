@@ -1,0 +1,48 @@
+/* The combat room: a full-window layer over the website */
+.in-room { overflow: hidden; }
+.in-room .app { display: none; } /* also rests the scene behind it */
+.room { position: fixed; inset: 0; z-index: 40; background: #05060f; overflow: hidden; outline: 0; user-select: none; }
+.room canvas { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; }
+.room::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(75% 85% at 50% 52%, transparent 55%, rgba(3, 3, 12, 0.72)); transition: box-shadow 0.3s; }
+.room.low::after { box-shadow: inset 0 0 120px rgba(170, 20, 50, 0.45); }
+.room.pain::after { box-shadow: inset 0 0 160px rgba(220, 40, 70, 0.6); transition: none; }
+
+.vitals { position: absolute; z-index: 2; left: 24px; top: 20px; width: min(320px, 42vw); display: grid; gap: 6px; text-shadow: 0 2px 0 #05040c; }
+.vitals b { font: 400 30px/1 var(--display); color: var(--gold-hi); }
+.gauge { position: relative; height: 18px; background: #0a0712; border: 2px solid #05040a; box-shadow: 0 0 0 2px var(--gold-lo), inset 0 2px 0 #000; overflow: hidden; }
+.gauge i { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(#f0667c 25%, #b3203f 25% 70%, #6b0f2a 70%); }
+.gauge i.lag { background: #e9cfa0; transition: transform 0.7s 0.25s ease-out; }
+.gauge.en { height: 12px; width: 78%; }
+.gauge.en i { background: linear-gradient(#8a6bd0 30%, #57349c 30%); transition: transform 0.15s; }
+.gauge.en u { position: absolute; left: 40%; top: 0; bottom: 0; width: 2px; background: #05040a; }
+.room.ready .gauge.en i { background: linear-gradient(#e2b8ff 30%, #9a4cff 30%); }
+.vitals .small { opacity: 0.5; }
+.room.ready .vitals .small { opacity: 1; color: var(--violet-hi); }
+.room kbd, .keys dt { font: 18px/1 var(--label); color: var(--gold-hi); }
+.room kbd { padding: 1px 7px; border: 2px solid var(--gold-lo); background: #0d0818; }
+
+.room-top { position: absolute; z-index: 2; right: 20px; top: 18px; display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 12px; background: rgba(8, 5, 18, 0.6); }
+.room .hint { position: absolute; z-index: 2; left: 50%; bottom: 5%; translate: -50% 8px; width: max-content; max-width: 90vw; padding: 8px 20px; text-align: center; font: 22px/1.2 var(--label); color: #e9e2ff; background: rgba(8, 5, 18, 0.78); box-shadow: 0 0 0 2px rgba(120, 72, 23, 0.8); opacity: 0; transition: opacity 0.3s, translate 0.3s; pointer-events: none; }
+.room .hint.show { opacity: 1; translate: -50% 0; }
+.float { position: absolute; z-index: 2; translate: -50% 0; font: 400 26px/1 var(--label); color: #ecd2ff; text-shadow: 0 2px 0 #1a0636, 0 0 12px #9a4cff; animation: lift 0.9s ease-out forwards; pointer-events: none; }
+@keyframes lift { from { transform: translateY(8px); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(-26px); opacity: 0; } }
+
+.room-card { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; background: rgba(4, 3, 10, 0.6); overflow: auto; }
+.room-card[hidden] { display: none; }
+.room-card .panel { width: min(500px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.room-card h2 { font-size: 40px; text-align: center; }
+.room-card p { text-align: center; }
+.room-card .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; align-items: baseline; }
+.keys dt { text-align: right; }
+.keys dd { margin: 0; }
+.room-load { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: 16px; justify-items: center; background: #05060f; font: 400 38px/1 var(--display); color: var(--gold-hi); transition: opacity 0.5s; }
+.room-load.gone { opacity: 0; pointer-events: none; }
+.loading { width: 260px; height: 8px; background: #120b22; box-shadow: 0 0 0 2px var(--gold-lo); }
+.loading i { display: block; height: 100%; width: 0; background: var(--violet); }
+.calm .float { animation-duration: 0.9s; }
+
+/* the way in. The fight needs a keyboard, so phones don't offer it yet */
+.venture { position: absolute; z-index: 3; left: 50%; bottom: 52px; translate: -50% 0; }
+body:not([data-page="home"]) .venture { display: none; }
+@media (max-width: 820px), (hover: none) and (pointer: coarse) { .venture, .nav #nav-adventure { display: none; } }

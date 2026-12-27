@@ -1,7 +1,7 @@
 /* Connects the rules, the save, the scene, the sound and the interface. */
 (() => {
   const { $, h, icon, toast, form } = SW.dom, G = SW.game, D = SW.data;
-  let s = SW.store.load(), today = G.key(), warned = false, whisperTimer, entering;
+  let s = SW.store.load(), today = G.key(), warned = false, whisperTimer, entering, venturing;
   s.settings.musicOn = false; // never start music without a click
   const quietMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const isCalm = () => s.settings.calm || quietMotion;
@@ -32,7 +32,7 @@
     SW.scene.setMood(view);
     $("today").textContent = G.date(today).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
     SW.panels.hero(s);
-    SW.panels.nav(view);
+    SW.panels.nav(view, act);
     SW.panels.sound(s, act);
     SW.panels.right(s, today, act);
     $("view").replaceChildren(...SW.views[view](s, today, act));
@@ -162,6 +162,18 @@
       SW.store.save(s);
       if (typeof v === "boolean") { render(); if (k === "sfxOn" && v) SW.audio.play("spirit"); }
     },
+    // The combat room is loaded the first time it is opened. It never writes to the save.
+    async adventure() {
+      if (venturing) return;
+      venturing = true;
+      try {
+        for (const f of SW.room ? [] : ["poses", "actors", "combat", "shrine", "room"]) await load(`js/rpg/${f}.js`);
+        const top = scrollY, focus = document.activeElement?.id;
+        await SW.room.open({ calm: isCalm(), spirit: s.equip.spirit, name: s.name, settings: { get musicOn() { return s.settings.musicOn; }, get sfxOn() { return s.settings.sfxOn; } }, sound: act.sound, onclose: () => { SW.audio.rain(false); scrollTo(0, top); $(focus)?.focus({ preventScroll: true }); } });
+        if (document.body.classList.contains("in-room")) SW.audio.rain(true);
+      } catch { toast("The woods could not be reached. Check your connection and try again.", "ward", true); }
+      venturing = false;
+    },
     exportSave() {
       const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(s, null, 1)], { type: "application/json" })), download: `shadow-wanderer-${today}.json` });
       a.click();
@@ -175,6 +187,7 @@
     },
     reset() { restart(SW.store.fresh()); },
   };
+  const load = (src) => new Promise((ok, no) => document.head.append(h("script", { src, onload: ok, onerror: no })));
   function restart(next) {
     s = next;
     s.settings.musicOn = false;
@@ -205,6 +218,7 @@
   for (const [name, url] of SW.icons.css()) document.documentElement.style.setProperty("--" + name, `url(${url})`);
   document.body.classList.toggle("calm", isCalm());
   SW.fx.start(isCalm());
+  $("venture").onclick = act.adventure;
   greet();
   addEventListener("hashchange", () => { SW.audio.play("click"); render(); enter(); scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rollover(); });

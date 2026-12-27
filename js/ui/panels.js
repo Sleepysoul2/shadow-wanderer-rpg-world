@@ -15,8 +15,10 @@ SW.panels = (() => {
         s.elixirs > 0 && h("span.has", { title: "Elixirs: your next quest gives double XP" }, icon("elixir"), String(s.elixirs)),
         s.wards > 0 && h("span.has", { title: "Streak Wards" }, icon("ward"), String(s.wards))));
   }
-  function nav(current) {
-    $("nav").replaceChildren(...NAV.map(([id, label, ic]) => h("a", { href: "#" + id, id: "nav-" + id, "aria-current": id === current && "page" }, icon(ic), h("span", {}, label))));
+  function nav(current, act) {
+    const links = NAV.map(([id, label, ic]) => h("a", { href: "#" + id, id: "nav-" + id, "aria-current": id === current && "page" }, icon(ic), h("span", {}, label)));
+    links.splice(1, 0, h("a", { href: "#home", id: "nav-adventure", onclick: (e) => { e.preventDefault(); act.adventure(); } }, icon("strength"), h("span", {}, "Adventure")));
+    $("nav").replaceChildren(...links);
   }
   function sound(s, act) {
     const o = s.settings;
