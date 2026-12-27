@@ -16,22 +16,32 @@ SW.actors = (() => {
     flesh: ["#0c070d", "#1d111b", "#35202c", "#52333d", "#734c50", "#97706a", "#bd9d8c"],
     bone: SW.ramps.bone,
   };
+  // The king's guard wear the same iron, blackened and trimmed in cold gold; the Mother is bled white
+  const DYES = {
+    sentinel: { plate: ["#07070c", "#11121c", "#1c1e2c", "#2c2f40", "#474a58", "#8a7440", "#d8b968"], plum: ["#05070d", "#0b1220", "#132036", "#1d3150", "#2c4a70"] },
+    warden: { plate: ["#0a0806", "#1a140d", "#2e2416", "#4a3a20", "#6e5a30", "#9a8248", "#d8c280"], plum: ["#08050a", "#140a14", "#241020", "#38182c", "#54243c"], rot: ["#0b0a0f", "#1b181e", "#322d31", "#4e4847", "#706960", "#968e7e"] },
+    alpha: { flesh: ["#0e0c14", "#211d2a", "#3d3746", "#605867", "#878090", "#b0aab6", "#dcd8e0"] },
+  };
+  // How much canvas a body needs
+  const FRAME = { warden: { W: 300, H: 230, OX: 140, OY: 196 }, alpha: { W: 250, H: 160, OX: 122, OY: 132 } }, SMALL = { W, H, OX, OY };
+  const frame = (kind) => FRAME[kind] || SMALL;
   const HERO = { torso: 21, neck: 13, jut: 0, thigh: 17, shin: 15, arm: 12, fore: 11, blade: 36 };
   const SOLDIER = { torso: 25, neck: 10, jut: 4, thigh: 18, shin: 16, arm: 14, fore: 13, blade: 52 };
+  const DYE = C;
   const at = ([x, y], a) => { const c = Math.cos(a), s = Math.sin(a); return (u, v, k) => (k ? [x + u * c - v * s, y + u * s + v * c, 1] : [x + u * c - v * s, y + u * s + v * c]); };
 
   // The Painter works in canvas pixels; a brush draws in body space
-  function brush(p, face) {
-    const light = [-0.5 * face, -0.86], o = (s) => ({ dither: 0, light, bevel: 3, gain: 0.5, edge: 0.14, ...s }), mv = (pts) => pts.map(([x, y, k]) => [x + OX, y + OY, k]);
+  function brush(p, face, k = 1, { OX, OY } = SMALL) {
+    const light = [-0.5 * face, -0.86], o = (s) => ({ dither: 0, light, bevel: 3, gain: 0.5, edge: 0.14, ...s }), mv = (pts) => pts.map(([x, y, c]) => [x * k + OX, y * k + OY, c]), dots = Math.ceil(k);
     const b = {
       p,
-      shape(pts, s) { p.shape(mv(pts), { ...o(s), folds: s.folds?.map(([f, w, k]) => [mv(f), w, k]) }); return b; },
+      shape(pts, s) { p.shape(mv(pts), { ...o(s), folds: s.folds?.map(([f, w, v]) => [mv(f), w * k, v]) }); return b; },
       limb(a, c, ra, rc, s) {
         const l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, x = (c[0] - a[0]) / l, y = (c[1] - a[1]) / l;
         return b.shape([[a[0] - y * ra, a[1] + x * ra], [c[0] - y * rc, c[1] + x * rc], [c[0] + x * rc * 0.9, c[1] + y * rc * 0.9], [c[0] + y * rc, c[1] - x * rc], [a[0] + y * ra, a[1] - x * ra], [a[0] - x * ra * 0.9, a[1] - y * ra * 0.9]], s);
       },
-      line(pts, hex, s) { p.line(mv(pts), hex, s); return b; },
-      dot(x, y, hex, a) { p.px(Math.floor(x + OX), Math.floor(y + OY), hex, a); return b; },
+      line(pts, hex, s) { p.line(mv(pts), hex, dots > 1 ? { width: dots, ...s } : s); return b; },
+      dot(x, y, hex, a) { for (let i = 0; i < dots; i++) for (let q = 0; q < dots; q++) p.px(Math.floor(x * k + OX) + i, Math.floor(y * k + OY) + q, hex, a); return b; },
     };
     return b;
   }
@@ -64,8 +74,8 @@ SW.actors = (() => {
       }
     }
     // Each column is its own strip, so folds overlap like real cloth
-    draw(b, wx, wy, face, ramp, hem, base = 0.42) {
-      const { cols, rows } = this, L = (r, c) => { const q = this.pts[r * cols + c]; return [(q[0] - wx) * face, q[1] - wy]; };
+    draw(b, wx, wy, face, ramp, hem, base = 0.42, k = 1) {
+      const { cols, rows } = this, L = (r, c) => { const q = this.pts[r * cols + c]; return [((q[0] - wx) * face) / k, (q[1] - wy) / k]; };
       for (let c = 0; c < cols - 1; c++) {
         const A = [], B = [];
         for (let r = 0; r < rows; r++) { const a = L(r, c), d = L(r, c + 1), nx = Math.sign(a[0] - d[0]) || 1; A.push([a[0] + nx * 1.1, a[1]]); B.push([d[0] - nx * 0.6, d[1]]); }
@@ -171,8 +181,9 @@ SW.actors = (() => {
 
   /* ---- the Hollowed ---- */
   function drawHollowed(b, j, o) {
+    const C = { ...DYE, ...DYES[o.kind] };
     const T = at(j.hip, j.lean), hot = o.broken, plate = (base, bev = 4) => ({ ramp: C.plate, base, bevel: bev, gain: 0.6, grain: 0.14 });
-    o.cloth.draw(b, o.x, o.y, o.face, C.plum, 9, 0.34);
+    o.cloth.draw(b, o.x, o.y, o.face, C.plum, 9, 0.34, o.size);
     const leg = (l, far) => {
       const k = far ? 0.16 : 0;
       b.limb(l.hip, l.knee, 5, 4, { ramp: C.rot, base: 0.34 - k }).limb(l.knee, l.ankle, 4.4, 3.2, plate(0.44 - k, 3)).limb([l.knee[0] - 1, l.knee[1]], [l.knee[0] + 2, l.knee[1]], 3.8, 3, plate(0.54 - k, 3));
@@ -211,11 +222,18 @@ SW.actors = (() => {
     if (eye) for (const x of [5, 9.4]) b.dot(...K(x, -2), "#ffffff").dot(...K(x - 1, -2), o.hot ? "#ffffff" : "#c070ff").dot(...K(x - 2, -2), "#6a22c8");
     b.shape([K(-5, -10, 1), K(-10, -15), K(-11, -24, 1), K(-6, -18), K(0, -13, 1)], { ramp: C.bone, base: 0.42, bevel: 2 }); // one horn left
     b.shape([K(3, -13, 1), K(5, -17, 1), K(6.6, -12, 1)], { ramp: C.bone, base: 0.36, bevel: 1.5 });
+    if (o.kind === "warden") { // it wears a bell
+      b.shape([K(-12, 9, 1), K(-10, -2), K(-8, -16), K(-3, -23), K(4, -23), K(9, -16), K(12, -2), K(15, 9, 1)], { ...plate(0.5, 9), folds: [[[K(-9, -8), K(11, -8)], 1.4, -0.3], [[K(-11, 4), K(14, 4)], 1.4, -0.34], [[K(-4, -20), K(-7, 0)], 1.6, 0.2]] });
+      b.limb(K(-4, -25), K(4, -25), 2, 2, plate(0.5, 2)).shape([K(0, -4, 1), K(13, -3, 1), K(13, 0, 1), K(0, 0, 1)], { ramp: ["#030205"], base: 0.5 });
+      if (eye) for (const x of [5, 10]) b.dot(...K(x, -2), "#ffffff").dot(...K(x - 1, -2), o.hot ? "#ffffff" : "#ffc46a");
+    }
+    if (o.kind === "sentinel") for (const [x, h] of [[-4, 9], [1, 13], [6, 9]]) b.shape([K(x - 2, -12, 1), K(x, -12 - h, 1), K(x + 2, -12, 1)], { ramp: C.plate, base: 0.72, bevel: 2 }); // a broken crown
     if (hot) for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const d = Math.hypot(x, y) + noise(x + 9, y + o.clock * 8); if (d < 3.2) b.dot(core[0] + x, core[1] + y, d < 2 ? "#ffffff" : "#e2b0ff"); }
   }
 
   /* ---- the Wretched ---- */
   function drawWretched(b, p, o) {
+    const C = { ...DYE, ...DYES[o.kind] };
     const hip = [p.hx, p.hy], ch = [p.cx, p.cy], mid = [(p.hx + p.cx) / 2, (p.hy + p.cy) / 2 - p.arch], hd = [p.cx + p.nx, p.cy + p.ny], F = (base, bev = 4) => ({ ramp: C.flesh, base, bevel: bev, gain: 0.6 });
     const limb = (root, x, y, l1, l2, bend, far, hind) => {
       const k = far ? 0.17 : 0, an = [x - 2, y - 4], [e, a] = Q.ik(root, an, l1, l2, bend);
@@ -243,9 +261,31 @@ SW.actors = (() => {
     limb([ch[0] + 1, ch[1] + 2], p.ax, p.ay, 14, 14, 1, false);
   }
 
+  /* ---- the Mourner: a veil with nothing under it, carrying a cage of light ---- */
+  function drawMourner(b, o) {
+    const t = o.clock, s = o.state, up = s === "invoke" ? clamp(o.t / 0.5) * clamp((1.35 - o.t) / 0.3) : 0, hit = s === "hurt" ? 1 - clamp(o.t / 0.38) : 0, fall = s === "die" ? clamp(o.t / 0.9) : 0;
+    const y0 = -13 - Math.sin(t * 1.7) * 3 + fall * 8, ln = clamp(o.vx * o.face * 0.05, -5, 5) - hit * 7, veil = { ramp: ["#07060d", "#12101e", "#201c33", "#332e4c", "#4e486b", "#77709a"], base: 0.42, bevel: 7, gain: 0.55 };
+    const P = (x, y) => [x + ln * (-y / 60), y + y0], w = (i) => Math.sin(t * 3.1 + i * 1.7) * 2.6;
+    // the train of the veil, torn into strips
+    for (let i = -3; i <= 3; i++) { const x = i * 4.4, l = 7 + ((i * 5 + 21) % 7) * 1.5; b.shape([P(x - 3.4, -20), P(x + 3.4, -20), P(x + 2.4 - o.vx * o.face * 0.06 + w(i), -6 + l * 0.4), [...P(x - o.vx * o.face * 0.12 + w(i + 1), l), 1], P(x - 2.6 - o.vx * o.face * 0.06 + w(i), -6 + l * 0.3)], { ...veil, base: 0.3 + (i & 1) * 0.08, bevel: 3 }); }
+    const arm = (sx, hx, hy, far) => { const S = P(sx, -46), H = P(hx, hy), E = [(S[0] + H[0]) / 2 - 2, (S[1] + H[1]) / 2 + 6 - up * 6]; b.limb(S, E, 4, 4.6, { ...veil, base: far ? 0.26 : 0.4, bevel: 3 }).limb(E, H, 4.6, 5.4, { ...veil, base: far ? 0.24 : 0.36, bevel: 3 }); for (const q of [-2, 0, 2]) b.line([H, [H[0] + 5 + (q ? 0 : 1), H[1] + 2 + q - up * 4]], C.bone[far ? 3 : 5]); return H; };
+    arm(3, 13 + up * 3, -30 - up * 36, true);
+    b.shape([P(-10, -20), P(-11, -38), P(-7, -50), P(0, -54), P(7, -50), P(11, -38), P(11, -20), P(6, -14), P(-6, -14)], { ...veil, folds: [-6, -1, 5].map((x, i) => [[P(x * 0.5, -50), P(x, -34), P(x * 1.3 + w(i) * 0.4, -16)], 1.5, i === 1 ? 0.16 : -0.24]) });
+    b.shape([P(-9, -48), P(-10, -60), P(-5, -71), P(2, -74), P(9, -68), P(12, -58), P(9, -47), P(0, -43)], { ...veil, base: 0.46 });
+    b.shape([P(1, -66), P(9, -64), P(10, -55), P(6, -48), P(1, -52)], { ramp: ["#020104", "#090512"], base: 0.4 });
+    if (!fall) for (const x of [4, 8]) b.line([P(x, -60), P(x, -57)], up ? "#ffffff" : "#9fd8ff").line([P(x, -56), P(x, -50 + (x & 4))], up ? "#9fd8ff" : "#3a6a9c"); // it weeps light
+    const H = arm(-4, 13 + up * 4, -26 - up * 40, false), sw = Math.sin(t * 2.2) * 2 * (1 - up), g = [H[0] + 5 + sw, H[1] + 13];
+    b.line([[H[0] + 3, H[1] + 2], [g[0], g[1] - 7]], C.iron[3]);
+    b.shape([[g[0] - 5, g[1] - 5, 1], [g[0], g[1] - 9, 1], [g[0] + 5, g[1] - 5, 1]], { ramp: C.iron, base: 0.4, bevel: 2 });
+    const rr = 3.4 + up * 3.4; for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) { const d = Math.hypot(x, y) + noise(x + 9, y + t * 7) * 1.6; if (d < rr) b.dot(g[0] + x, g[1] + y + 1, d < rr * 0.45 ? "#ffffff" : d < rr * 0.75 ? "#a8e4ff" : "#3f86c8"); }
+    for (const x of [-4, 0, 4]) b.line([[g[0] + x, g[1] - 5], [g[0] + x, g[1] + 6]], C.iron[1]);
+    b.line([[g[0] - 5, g[1] + 6], [g[0] + 5, g[1] + 6]], C.iron[3]);
+    return [g[0], g[1]];
+  }
+
   /* ---- finishing: outline, light on the edges, hit flash, falling to ash ---- */
   function finish(p, o) {
-    const d = p.data, src = d.slice(), on = (i) => src[i + 3] > 0, row = W * 4, face = o.face;
+    const W = p.w, H = p.h, d = p.data, src = d.slice(), on = (i) => src[i + 3] > 0, row = W * 4, face = o.face;
     const moon = rgb(o.rim || "#6f7fc4"), warm = o.warm ? rgb("#ffae5c") : null, side = o.warm ? Math.sign(o.warm) * face : 0, wk = Math.abs(o.warm || 0);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = (y * W + x) * 4;
@@ -286,5 +326,5 @@ SW.actors = (() => {
   }
 
   const pins = (j, n, spread) => Array.from({ length: n }, (_, i) => { const k = i / (n - 1), M = at(j.neck, j.lean); return M(5 - k * spread, 3 + k * 2); });
-  return { W, H, OX, OY, SW: SW_, SH, HERO, SOLDIER, Painter, Cloth, brush, trail, finish, spirit, pins, drawHero, drawHollowed, drawWretched };
+  return { W, H, OX, OY, SW: SW_, SH, HERO, SOLDIER, Painter, Cloth, brush, trail, finish, spirit, pins, drawHero, drawHollowed, drawWretched, drawMourner, frame };
 })();

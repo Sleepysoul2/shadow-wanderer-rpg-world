@@ -6,14 +6,16 @@ SW.woods = (() => {
   const GLOW = ["#101a3a", "#1d3f6e", "#3a86b0", "#8fe0e6", "#e8ffff"], WOOD = ["#0a0709", "#181014", "#2a1c1e", "#40302c", "#5a463c", "#776050"];
   // x, which tree, 1 = near the road
   const TREES = [[1310, 0, 1], [1378, 3], [1470, 4, 1], [1540, 1], [1628, 5], [1730, 2, 1], [1790, 3], [1880, 0], [1985, 4, 1], [2060, 1], [2160, 5], [2270, 2, 1], [2380, 3], [2560, 0, 1], [2630, 5], [2700, 4], [2790, 1, 1], [2880, 3], [2960, 5, 1], [3110, 2], [3215, 0, 1], [3310, 3], [3440, 4], [3560, 1, 1], [3650, 5], [3800, 3], [3905, 0, 1], [4010, 4], [4110, 2, 1], [4205, 5], [4300, 1], [4400, 3, 1], [4500, 0], [4640, 4, 1], [4730, 5], [4820, 2]];
-  const PAVED = [[1200, 1440], [2320, 2530], [2960, 3600], [4240, 5200]];
+  // Past the watch: thick by the crossroads, thinner round the village, sparse on the king's road; none in the ravine
+  for (const [a, b, gap] of [[5160, 5560, 84], [5690, 5930, 76], [8290, 8580, 80], [8640, 9760, 210], [9760, 10040, 96], [10060, 11010, 190]]) for (let x = a, i = 0; x < b; x += gap * (0.7 + hash(x, 1) * 0.6), i++) TREES.push([Math.round(x), Math.floor(hash(x | 0, 2) * 6), +(i % 3 === 0)]);
+  const PAVED = [[1200, 1440], [2320, 2530], [2960, 3600], [4240, 5840], [8420, 9780], [9880, 11220]];
   const paved = (x) => PAVED.reduce((m, [a, b]) => Math.max(m, clamp((x - a) / 50) * clamp((b - x) / 50)), 0) - noise(x / 9, 3) * 0.5;
   let forest;
 
   const kinds = () => [[13, 101], [9, 104], [16, 109], [7, 113], [11, 118], [6, 126]].map(([w, seed]) => [0.31, 0.42].map((base) => { const p = new Painter(300, 440, -150, -436); S.tree(p, seed, 0, w, BARK, base, 0, -436); return p; }));
 
   // How deep a point lies under the nearest surface, cliff faces included
-  const tops = Array.from({ length: L.W + 1 }, (_, x) => at(x)), CLIFFS = [2200, HOLE.l];
+  const tops = Array.from({ length: L.END + 1 }, (_, x) => at(x)), CLIFFS = [2200, HOLE.l];
   const depth = (x, y, top) => { let d = y - top; if (d > 3 && CLIFFS.some((c) => Math.abs(x - c) < 72)) for (let k = 2; k < 72 && k < d; k += 2) d = Math.min(d, k + Math.max(0, y - tops[x + k]), k + Math.max(0, y - tops[x - k])); return d; };
   function earth(p, x, y, d, stone, dark = 0) {
     const row = Math.floor(d / 9), slab = 34, u = (x + row * 13) % slab, lit = d < 2 ? 0.24 : 0;
@@ -90,7 +92,7 @@ SW.woods = (() => {
     if (x1 < 3180 || x0 > 3960) return;
     roots(p, 3417, G + 2, 26, 46, 5); roots(p, 3260, G + 26, 8, 26, 9); roots(p, 3520, G + 26, 12, 30, 12); roots(p, 3700, G + 4, 14, 40, 15); roots(p, 3820, G + 6, 12, 30, 19);
     for (const [x, w] of [[3222, 8], [3478, 11], [3566, 7]]) p.shape([[x - w, at(x) + 2, 1], [x - w * 0.6, G + 90], [x - w * 1.1, G + 26, 1], [x + w * 1.2, G + 26, 1], [x + w * 0.5, G + 84], [x + w, at(x) + 2, 1]], { ramp: ROCK, base: 0.22, bevel: 7, gain: 0.6, grain: 0.16 }); // pillars of rock
-    for (const l of L.LEDGES.filter((q) => q.l > 3600)) p.shape([[l.l, G + l.y, 1], [l.r, G + l.y, 1], [l.r - 1, G + l.y + 7, 1], [l.r - 14, G + l.y + 11, 1], [l.l + 9, G + l.y + 10, 1], [l.l + 2, G + l.y + 8, 1]], { ramp: ROCK, base: 0.5, bevel: 4, gain: 0.6, grain: 0.16, dither: 0.3 }).line([[l.l + 1, G + l.y], [l.r - 2, G + l.y]], ROCK[6]);
+    for (const l of L.LEDGES.filter((q) => q.l > 3600 && q.l < 4000)) p.shape([[l.l, G + l.y, 1], [l.r, G + l.y, 1], [l.r - 1, G + l.y + 7, 1], [l.r - 14, G + l.y + 11, 1], [l.l + 9, G + l.y + 10, 1], [l.l + 2, G + l.y + 8, 1]], { ramp: ROCK, base: 0.5, bevel: 4, gain: 0.6, grain: 0.16, dither: 0.3 }).line([[l.l + 1, G + l.y], [l.r - 2, G + l.y]], ROCK[6]);
     const y = G + 150; // the carved stone and the spring
     stone(p, HOLE.stone, y, 17, 52, -2, "#b98bff");
     for (let i = 0; i < 5; i++) p.line([[HOLE.stone - 9, y - 17 + i * 3], [HOLE.stone + 7 - (i % 3) * 3, y - 17 + i * 3]], ROCK[2]);
@@ -98,20 +100,23 @@ SW.woods = (() => {
     p.shape([[3308, y + 3, 1], [3314, y - 5, 1], [3322, y - 3, 1], [3324, y + 3, 1]], { ramp: ROCK, base: 0.44, bevel: 2 }).shape([[3366, y + 3, 1], [3369, y - 7, 1], [3379, y - 4, 1], [3382, y + 3, 1]], { ramp: ROCK, base: 0.44, bevel: 2 });
   }
 
+  const wilds = SW.wilds({ at, earth, roots, ivy, caps, stone, blade, log, WOOD });
   // A stretch of road, x0 to x0 + STEP. Returns the picture and where its top left corner goes
   function piece(x0) {
     const x1 = Math.min(L.W, x0 + STEP); let hi = 1e9, lo = -1e9;
     for (let x = x0; x <= x1; x += 8) { hi = Math.min(hi, at(x)); lo = Math.max(lo, at(x)); }
-    const top = Math.floor(Math.min(hi, x0 < 3600 && x1 > 3200 ? G : 1e9) - UP), p = new Painter(x1 - x0, Math.ceil(lo + DOWN) - top, x0, top), seen = (x, m = 60) => x > x0 - m && x < x1 + m;
+    const top = Math.floor(Math.min(hi, x0 < 3600 && x1 > 3200 ? G : x0 < 8300 && x1 > 5900 ? G - 130 : 1e9) - UP), p = new Painter(x1 - x0, Math.ceil(lo + DOWN) - top, x0, top), seen = (x, m = 60) => x > x0 - m && x < x1 + m;
     forest ||= kinds();
     if (x0 < S.WIDE) { p.stamp(shrine(), 0, S.TOP); for (let y = S.H; y < top + p.h; y++) for (let x = x0; x < Math.min(x1, S.WIDE); x++) p.px(x, y, BARK[0]); }
     const from = Math.max(x0, S.WIDE), plant = (near) => { for (const [x, k, n = 0] of TREES) if (n === near && seen(x, 160)) { const t = forest[k][near]; p.stamp(t, x - 150, (x > 3200 && x < 3600 ? G : Math.max(at(x - 14), at(x + 14))) + 6 - 436); } };
     if (x1 > S.WIDE) {
       plant(0);
-      for (let x = from; x < x1; x += 2.2) { const n = noise(x / 40, 12), y = (x > 3200 && x < 3600 ? G : at(x)) + 3; if (n > 0.45 && !(x > 3600 && x < 3900)) p.line([[x, y], [x + (hash(x | 0, 1) - 0.5) * 18, y - (n - 0.4) * 90 * hash(x | 0, 2)]], hash(x | 0, 4) > 0.5 ? BARK[1] : MOSS[0]); } // undergrowth in shadow
+      for (let x = from; x < Math.min(x1, 11190); x += 2.2) if (x < 5930 || x > 8300) { const n = noise(x / 40, 12), y = (x > 3200 && x < 3600 ? G : at(x)) + 3; if (n > 0.45 && !(x > 3600 && x < 3900)) p.line([[x, y], [x + (hash(x | 0, 1) - 0.5) * 18, y - (n - 0.4) * 90 * hash(x | 0, 2)]], hash(x | 0, 4) > 0.5 ? BARK[1] : MOSS[0]); } // undergrowth in shadow
       if (seen(4980, 200)) gatehouse(p);
+      if (x1 > 5120) wilds.back(p);
       plant(1);
-      soil(p, from, x1);
+      soil(p, from, Math.min(x1, 11200));
+      if (x1 > 5120) wilds.front(p);
       if (seen(1345)) sign(p, 1345, at(1345));
       if (seen(1700, 90)) log(p, 1700, at(1700) + 1, 46, 8);
       if (seen(2090)) stone(p, 2070, at(2070), 9, 30, 3);
@@ -123,9 +128,9 @@ SW.woods = (() => {
       if (seen(4460)) { blade(p, 4462, at(4462) + 2, 1.3); blade(p, 4484, at(4484) + 2, 1.72); stone(p, 4500, at(4500), 9, 25, 3); }
       const r = rng(x0 + 1);
       for (const [x, n] of [[1392, 5], [1660, 7], [1958, 6], [2300, 4], [2600, 7], [2750, 5], [3190, 5], [3240, 6], [3535, 7], [3860, 6], [4060, 5], [4250, 6], [4690, 7]]) if (seen(x)) caps(p, x, 0, n, x);
-      for (let i = 0; i < 20; i++) { const x = x0 + r() * STEP, s = 1.5 + r() * 5, y = x > 3190 && x < 3600 ? G : at(x); if (x > from + 6 && Math.abs(L.ground(x - 8) - L.ground(x + 8)) < 9) p.shape([[x - s, y + 3, 1], [x - s * 0.5, y - s * 0.8, 1], [x + s * 0.6, y - s, 1], [x + s * 1.2, y + 3, 1]], { ramp: ROCK, base: 0.42, bevel: 2, gain: 0.6, grain: 0.2, dither: 0.2 }); }
-      for (let i = 0; i < 9; i++) { const x = from + hash(i, x0) * (x1 - from); if (!(x > 3585 && x < 3930) && paved(x) < 0.1) fern(p, x, x > 3190 && x < 3600 ? G : at(x), 0.6 + hash(i, 3) * 0.6, i + x0); }
-      for (let x = from; x < x1; x += 1.7) { const y = x > 3200 && x < 3600 ? G : at(x); if (noise(x / 26, 6) > (paved(x) > 0.1 ? 0.62 : 0.32) && Math.abs(at(x + 3) - at(x - 3)) < 20) p.line([[x, y + 2], [x + (hash(x | 0, 1) - 0.5) * 8, y - 2 - hash(x | 0, 2) * 10]], hash(x | 0, 3) > 0.7 ? MOSS[4] : MOSS[hash(x | 0, 4) > 0.5 ? 3 : 2]); }
+      for (let i = 0; i < 20; i++) { const x = Math.min(x0 + r() * STEP, 11380 - i * 6), s = 1.5 + r() * 5, y = x > 3190 && x < 3600 ? G : at(x); if (x > from + 6 && Math.abs(L.ground(x - 8) - L.ground(x + 8)) < 9) p.shape([[x - s, y + 3, 1], [x - s * 0.5, y - s * 0.8, 1], [x + s * 0.6, y - s, 1], [x + s * 1.2, y + 3, 1]], { ramp: ROCK, base: 0.42, bevel: 2, gain: 0.6, grain: 0.2, dither: 0.2 }); }
+      for (let i = 0; i < 9; i++) { const x = Math.min(from + hash(i, x0) * (x1 - from), 11190); if (!(x > 3585 && x < 3930) && paved(x) < 0.1) fern(p, x, x > 3190 && x < 3600 ? G : at(x), 0.6 + hash(i, 3) * 0.6, i + x0); }
+      for (let x = from; x < Math.min(x1, 11400); x += 1.7) { const y = x > 3200 && x < 3600 ? G : at(x); if (noise(x / 26, 6) > (paved(x) > 0.1 ? 0.62 : 0.32) && Math.abs(at(x + 3) - at(x - 3)) < 20) p.line([[x, y + 2], [x + (hash(x | 0, 1) - 0.5) * 8, y - 2 - hash(x | 0, 2) * 10]], hash(x | 0, 3) > 0.7 ? MOSS[4] : MOSS[hash(x | 0, 4) > 0.5 ? 3 : 2]); }
       if (seen(2200)) { roots(p, 2222, at(2204), 5, 26, 31); for (let i = 0; i < 6; i++) ivy(p, 2197 - (i % 2) * 2 + i, at(2204) - 1, 14 + i * 4, i + 40); }
       for (const [x, y, k] of L.CRYSTALS) if (x > S.WIDE && seen(x)) S.crystal(p, x, y, k);
       for (const [x, y] of L.LANTERNS) if (x > S.WIDE && seen(x)) { p.oy -= L.ground(x - 14); S.lantern(p, x, y - L.ground(x - 14)); p.oy += L.ground(x - 14); }
@@ -145,5 +150,7 @@ SW.woods = (() => {
     for (let i = 0; i < 17; i++) ivy(p, HOLE.r - 13 + i, G - 1, 34 + hash(i, 6) * 84, i + 3); // the mouth, curtained
     return { canvas: p.canvas(), x: x0, y: G };
   }
-  return { STEP, count: Math.ceil(L.W / STEP), piece, cover };
+  // Each place under the ground is painted the first time someone goes in
+  const under = (id, i) => { const q = L.SPACES.find((s) => s.id === id), x0 = q.l + i * STEP; return x0 < q.r ? wilds.room(q, x0, STEP) : null; };
+  return { STEP, count: Math.ceil(L.W / STEP), piece, cover, under, thorns: wilds.thorns, seal: wilds.seal, find: wilds.find };
 })();

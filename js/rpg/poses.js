@@ -199,6 +199,7 @@ SW.poses = (() => {
   };
   function wretchedPose(s, t, o) {
     if (s === "idle") { const b = Math.sin(o.clock * 3.2); return W({ cy: -22 + b, hy: -23 - b * 0.5, ny: -1 + Math.sin(o.clock * 1.3) * 2, jaw: 0.2 + b * 0.1 }); }
+    if (s === "sleep") return { ...COIL, jaw: 0.1, cy: COIL.cy + Math.sin(o.clock * 1.3), hy: -17 };
     if (s === "walk") return prowl(o.stride);
     if (s === "run") return gallop(o.stride);
     return play({ crouch: WIND, lunge: LUNGE, skid: SKID, swipe: SWIPE, hurt: FLINCH, die: WDIE, enter: LUNGE }[s], t);

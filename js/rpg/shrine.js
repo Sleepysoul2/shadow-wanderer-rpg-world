@@ -1,7 +1,7 @@
 /* The ruined shrine in Whispering Woods, painted in layers that slide past each other.
    y 262 is the shrine floor. The pieces it is made of are shared with woods.js. */
 SW.shrine = (() => {
-  const { Painter, noise, fbm, hash, clamp, rng } = SW.paint, H = 320, G = 262, WIDE = 1280, TOP = -150, L = SW.land;
+  const { Painter, noise, fbm, hash, clamp, rng } = SW.paint, H = 320, G = 262, WIDE = 1280, VISTA = 3160, LOW = H + 160, TOP = -150, L = SW.land;
   const MIST = ["#070816", "#0c0e24", "#141735", "#1f2349", "#2d3260", "#40477c", "#5a6299", "#7c84b6", "#aab0d6"];
   const BARK = ["#04040a", "#090911", "#11111c", "#1b1a29", "#282638", "#393649", "#4f4b5e"];
   const ROCK = ["#06060e", "#0d0e1a", "#181a2a", "#262a3d", "#383d53", "#50566d", "#6e748b", "#9297ab"];
@@ -26,8 +26,8 @@ SW.shrine = (() => {
   }
 
   function sky() {
-    const w = 1270, p = new Painter(w, H - TOP, 0, TOP);
-    for (let y = TOP; y < H; y++) for (let x = 0; x < w; x++) {
+    const w = 1610, p = new Painter(w, LOW - TOP, 0, TOP);
+    for (let y = TOP; y < LOW; y++) for (let x = 0; x < w; x++) {
       const d = Math.hypot(x - MOON[0], y - MOON[1]), c = fbm(x / 90 + y / 160, y / 26, 5), c2 = fbm(x / 34 + 9, y / 13, 3);
       let v = 0.13 + (Math.max(y, -40) / H) * 0.42 + (c - 0.5) * 0.5 + (c2 - 0.5) * 0.12 + Math.exp(-d / 82) * 0.5;
       if (d < 27) v = Math.max(v, 1.02 - (fbm(x / 9, y / 9, 3) - 0.3) * 0.42 - Math.max(0, d - 24) * 0.12);
@@ -37,8 +37,8 @@ SW.shrine = (() => {
     return p.canvas();
   }
   function far() { // the drowned spire of Broken Crown Keep over dead treetops
-    const w = 1880, p = new Painter(w, H - TOP, 0, TOP), st = (base) => ({ ramp: MIST, base, bevel: 5, gain: 0.16, grain: 0.05, dither: 0.6, edge: 0.03 });
-    for (let x = 0; x < w; x++) { const top = 168 - (fbm(x / 110, 2, 4) - 0.4) * 96; for (let y = top | 0; y < H; y++) p.ramp(x, y, MIST, 0.31 + (y - top) / 260 + (noise(x / 14, y / 5) - 0.5) * 0.05, 0.7); }
+    const w = VISTA, p = new Painter(w, LOW - TOP, 0, TOP), st = (base) => ({ ramp: MIST, base, bevel: 5, gain: 0.16, grain: 0.05, dither: 0.6, edge: 0.03 });
+    for (let x = 0; x < w; x++) { const top = 168 - (fbm(x / 110, 2, 4) - 0.4) * 96; for (let y = top | 0; y < LOW; y++) p.ramp(x, y, MIST, 0.31 + (y - top) / 260 + (noise(x / 14, y / 5) - 0.5) * 0.05, 0.7); }
     const spire = (X, y, a, h, x = X - 210) => p.shape([[x - a, y + h, 1], [x - a, y, 1], [x - a - 2, y - 2, 1], [x, y - a * 3.4, 1], [x + a + 2, y - 2, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.27));
     spire(566, 104, 9, 120); spire(596, 86, 13, 140); spire(628, 118, 8, 110); spire(544, 132, 6, 90); spire(650, 140, 6, 70);
     p.shape([[326, 154, 1], [450, 154, 1], [462, 240, 1], [314, 240, 1]], st(0.27));
@@ -48,18 +48,24 @@ SW.shrine = (() => {
     // the Sunken Chapel, further along
     for (const [x, y, a, h] of [[1190, 128, 7, 100], [1262, 112, 9, 120]]) p.shape([[x - a, y + h, 1], [x - a, y, 1], [x, y - a * 3.6, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.27));
     p.shape([[1188, 170, 1], [1226, 146, 1], [1264, 170, 1], [1264, 240, 1], [1188, 240, 1]], st(0.27)).shape([[1224, 180, 1], [1226, 173, 1], [1228, 180, 1], [1228, 185, 1], [1224, 185, 1]], { ramp: ["#c88a4a", "#ffc878"], base: 0.5, dither: 0 });
-    for (let x = 0; x < w; x++) { const a = 214 - fbm(x / 40, 7, 3) * 34 - (hash(x >> 1, 3) ** 3) * 26 * noise(x / 6, 8); for (let y = a | 0; y < H; y++) p.ramp(x, y, MIST, 0.25 + (y - a) / 200, 0.7); }
+    // a dead tree older than the kingdom
+    p.shape([[1700, 250, 1], [1722, 206], [1728, 150], [1716, 96], [1734, 60], [1750, 98], [1756, 150], [1764, 206], [1790, 250, 1]], st(0.28)); { const r = rng(9); for (const [x, y, a, l] of [[1724, 100, -2.5, 46], [1744, 96, -0.7, 50], [1732, 66, -1.9, 38], [1738, 66, -1.2, 40], [1726, 140, -2.8, 36], [1754, 140, -0.4, 38]]) branch(p, r, MIST, 0.28, x, y, a, l, 5, 3); }
+    // Broken Crown Keep again, this time close: the end of the king's road
+    p.shape([[2440, 250, 1], [2436, 150, 1], [2852, 142, 1], [2860, 250, 1]], st(0.12)); for (let x = 2438; x < 2850; x += 17) if (hash(x, 5) > 0.24) p.shape([[x, 142, 1], [x + 10, 142, 1], [x + 10, 156, 1], [x, 156, 1]], st(0.12));
+    for (const [x, y, a, h] of [[2478, 70, 15, 190], [2540, 26, 20, 230], [2614, -14, 26, 270], [2672, 40, 14, 200], [2744, 8, 21, 240], [2812, 74, 15, 180]]) p.shape([[x - a, y + h, 1], [x - a, y, 1], [x - a - 4, y - 4, 1], [x - a * 0.5, y - a * 2, 1], [x - a * 0.2, y - a * (x % 4 ? 3.2 : 1.6), 1], [x + a * 0.3, y - a * 1.5, 1], [x + a + 4, y - 4, 1], [x + a, y, 1], [x + a, y + h, 1]], st(0.1));
+    for (let i = 0; i < 26; i++) { const x = 2470 + hash(i, 61) * 350, y = 40 + hash(i, 62) * 150; if (p.solid(x | 0, y | 0)) p.shape([[x, y + 5, 1], [x + 1, y, 1], [x + 3, y + 1, 1], [x + 3, y + 5, 1]], { ramp: ["#c88a4a", "#ffc878"], base: 0.5, dither: 0 }); }
+    for (let x = 0; x < w; x++) { const a = 214 - fbm(x / 40, 7, 3) * 34 - (hash(x >> 1, 3) ** 3) * 26 * noise(x / 6, 8); for (let y = a | 0; y < LOW; y++) p.ramp(x, y, MIST, 0.25 + (y - a) / 200, 0.7); }
     return p.canvas();
   }
   function mid() { // trunks standing in the mist, and the outer wall
-    const w = 1540, p = new Painter(w, H - TOP, 0, TOP), ramp = MIST.slice(0, 6); // repeats, so nothing crosses its ends
+    const w = 1540, p = new Painter(w, LOW - TOP, 0, TOP), ramp = MIST.slice(0, 6); // repeats, so nothing crosses its ends
     [[128, 7, 9], [236, 13, 12], [330, 6, 15], [452, 9, 18], [560, 6, 21], [668, 12, 24], [764, 7, 27], [872, 10, 31], [960, 6, 33], [1056, 12, 36], [1160, 6, 38], [1262, 10, 40], [1386, 7, 42]].forEach(([x, tw, s]) => tree(p, s, x, tw, ramp, 0.32, 250, TOP));
     for (const [x, tw, ty] of [[380, 46, 150], [506, 38, 128], [820, 52, 140], [1330, 48, 146]]) { // broken arches far behind
       const s = { ramp, base: 0.4, bevel: 4, gain: 0.3, grain: 0.1, dither: 0.4 };
       p.shape(box(x, ty, 9, 120), s).shape(box(x + tw, ty + 22, 9, 100), s);
       p.shape([[x, ty + 4, 1], [x + 6, ty - 18], [x + tw * 0.45, ty - 34], [x + tw * 0.62, ty - 30, 1], [x + tw * 0.5, ty - 22, 1], [x + 14, ty - 8], [x + 9, ty + 6, 1]], s);
     }
-    for (let y = 150; y < H; y++) for (let x = 0; x < w; x++) { const a = clamp((y - 158) / 110) * (0.6 + noise((Math.min(x, w - x)) / 40, y / 12) * 0.6); if (a > 0.02) p.px(x, y, "#39406f", Math.min(0.75, a * 0.75)); }
+    for (let y = 150; y < LOW; y++) for (let x = 0; x < w; x++) { const a = clamp((y - 158) / 110) * (0.6 + noise((Math.min(x, w - x)) / 40, y / 12) * 0.6); if (a > 0.02) p.px(x, y, "#39406f", Math.min(0.75, a * 0.75)); }
     return p.canvas();
   }
 
@@ -168,5 +174,5 @@ SW.shrine = (() => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = fbm((x / w) * n, y / 26 + seed * 9, 4, n), a = Math.sin((y / h) * Math.PI) ** 1.2 * clamp((v - 0.4) * 2.7); if (a > 0.02) p.px(x, y, "#7480b8", Math.round(a * 8) / 8 * 0.5); }
     return p.canvas();
   }
-  return { H, G, WIDE, TOP, ALTAR, MOON, MIST, BARK, ROCK, MOSS, box, branch, tree, stones, column, arch, crystal, lantern, sky, far, mid, play, trunk, reeds, fog };
+  return { H, G, WIDE, VISTA, TOP, ALTAR, MOON, MIST, BARK, ROCK, MOSS, box, branch, tree, stones, column, arch, crystal, lantern, sky, far, mid, play, trunk, reeds, fog };
 })();

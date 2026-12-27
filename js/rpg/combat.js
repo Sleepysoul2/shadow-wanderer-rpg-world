@@ -2,7 +2,7 @@
    x runs right and negative y is up; land.js holds the ground. step() fills world.events for the picture and the sound. */
 SW.combat = (() => {
   const DT = 1 / 60;
-  const L = SW.land, WAVES = L.WAVES, LEFT = 26, RIGHT = L.W - 30;
+  const L = SW.land, WAVES = L.WAVES, LEFT = 26, RIGHT = L.BRINK, FIRST = WAVES.length;
   // How the Wanderer covers ground, in pixels a second (and a second squared)
   const PACE = { walk: 60, run: 168, air: 158, start: 720, brake: 780, turn: 1350, drift: 620 };
   const running = (v) => { const k = Math.min(1, Math.max(0, (Math.abs(v) - 72) / 60)); return k * k * (3 - 2 * k); };
@@ -16,29 +16,55 @@ SW.combat = (() => {
     heavy: { len: 0.68, on: 0.07, off: 0.18, next: 0.42, box: [-10, 74, -92, 0], dmg: 26, poise: 3, push: 220, step: 190, stop: 0.15 },
   };
   const FOES = {
-    hollowed: { hp: 150, w: 13, h: 84, speed: 32, armour: true },
-    wretched: { hp: 56, w: 22, h: 40, speed: 78, armour: false },
+    hollowed: { body: "hollowed", hp: 150, w: 13, h: 84, speed: 32, armour: true, size: 1, bite: 1, sight: 210 },
+    wretched: { body: "wretched", hp: 56, w: 22, h: 40, speed: 78, armour: false, size: 1, bite: 1, sight: 260 },
+    // a dead king's guard: harder to wear down, and a sweep may run straight into a slam
+    sentinel: { body: "hollowed", hp: 200, w: 13, h: 84, speed: 42, armour: true, size: 1, bite: 1.15, sight: 230, chain: 0.55 },
+    // drifts, keeps away, and throws slow lights
+    mourner: { body: "mourner", hp: 48, w: 14, h: 76, speed: 52, armour: false, size: 1, bite: 1, sight: 330 },
+    warden: { body: "hollowed", hp: 520, w: 19, h: 114, speed: 46, armour: true, size: 1.35, bite: 0.9, chain: 0.4, boss: true },
+    alpha: { body: "wretched", hp: 300, w: 34, h: 62, speed: 92, armour: false, size: 1.6, bite: 1, boss: true },
   };
+  const ORB = { speed: 165, life: 3.2, dmg: 18 }, RING = { speed: 210, far: 250, dmg: 14 };
+  const EMBER = 10; // health each Ember of the Keepers adds
+  // What the woods remember. store.js keeps it, apart from the quests
+  const blank = () => ({ v: 1, wave: 0, lit: false, rest: "shrine", taken: [], seen: [], ember: 0, cap: 0, shard: 0, iron: 0, key: false });
   const BURST = { cost: 40, r: 62, dmg: 24, fly: 0.24 };
 
-  function create(seed = 7, wave = 0) { // wave: where to begin again after a defeat
+  function create(seed = 7, wave = 0, log = blank()) { // wave: where to begin again after a defeat. Past the last one, you wake at a fire
     let n = seed;
+    const max = 100 + log.ember * EMBER;
     const w = {
-      time: 0, freeze: 0, slow: 0, wave, clear: false, lit: 0, turn: 0, holder: null, gate: [LEFT, RIGHT], found: false, read: false, events: [], burst: null, foes: [],
+      time: 0, freeze: 0, slow: 0, wave, clear: false, lit: 0, turn: 0, holder: null, gate: [LEFT, RIGHT], found: false, events: [], burst: null, foes: [], orbs: [], rings: [], log,
       rnd: () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; },
-      hero: { x: L.START, y: 0, vx: 0, vy: 0, face: 1, push: 0, impact: 0, drop: 0, slow: false, state: "idle", t: 0, hp: 100, energy: 0, inv: 0, stride: 0, guard: 0, ground: true, coyote: 0, want: {}, held: 0, hit: new Set(), hurtBy: 0 },
+      hero: { x: L.START, y: 0, vx: 0, vy: 0, face: 1, push: 0, impact: 0, drop: 0, slow: false, state: "idle", t: 0, hp: max, max, energy: 0, inv: 0, stride: 0, guard: 0, ground: true, coyote: 0, want: {}, held: 0, hit: new Set(), hurtBy: 0 },
       stats: { hits: 0, taken: 0, perfect: 0, broken: 0 },
     };
-    if (wave) { w.hero.x = WAVES[wave].at - 90; w.found = wave > 1; }
+    if (wave >= FIRST) { w.clear = true; w.found = true; if (log.lit) { w.lit = 1; w.free = true; } w.hero.x = log.lit ? (L.FIRES.find((q) => q.id === log.rest) || L.FIRES[1]).x + 34 : L.BEACON - 90; }
+    else if (wave) { w.hero.x = WAVES[wave].at - 90; w.found = wave > 1; }
     w.hero.y = L.ground(w.hero.x);
-    w.gate[1] = WAVES[wave].gate[1];
+    bounds(w);
     WAVES.forEach((v, i) => i >= wave && v.foes.forEach(([kind, x], k) => w.foes.push(makeFoe(kind, x, i, k))));
+    wake(w);
     return w;
+  }
+  const has = (w, id) => w.log.taken.includes(id);
+  function took(w, id) { if (!has(w, id)) w.log.taken.push(id); w.dirty = true; }
+  // How far the Wanderer may go: the walls of this place, and whatever still bars the road
+  function bounds(w) {
+    const p = L.space(w.hero.x);
+    w.gate = p.id !== "woods" ? [p.l + LEFT, p.r - 30] : [LEFT, WAVES[w.wave] ? WAVES[w.wave].gate[1] : !w.lit ? L.GATE - 14 : !has(w, "bell") ? L.THORNS - 26 : RIGHT];
+  }
+  function wake(w) { // everyone who lives in the woods, back where they belong
+    w.foes = w.foes.filter((f) => !f.home);
+    w.orbs = []; w.rings = [];
+    L.ROAM.forEach(([kind, x, l, r, y], k) => w.foes.push(Object.assign(makeFoe(kind, x, -1, k % 3), { home: [l, r], y: y ?? L.ground(x), face: k % 2 ? 1 : -1, state: FOES[kind].armour ? "sleep" : "idle", post: x })));
+    for (const q of L.LAIRS) if (!has(w, q.id)) w.foes.push(Object.assign(makeFoe(q.kind, q.x, -1, 0), { home: q.gate, lair: q.id, state: "sleep" }));
   }
   let ids = 1;
   function makeFoe(kind, x, wave, k) {
     const f = FOES[kind];
-    return { id: ids++, kind, wave, x, y: L.ground(x), ground: true, vx: 0, vy: 0, face: -1, state: kind === "hollowed" ? "sleep" : "hidden", t: 0, hp: f.hp, max: f.hp, armour: f.armour, poise: 0, stride: k * 0.4, wait: 0.5 + k * 0.7, did: false, flash: 0 };
+    return { id: ids++, kind, wave, x, y: L.ground(x), ground: true, vx: 0, vy: 0, face: -1, state: f.armour ? "sleep" : "hidden", t: 0, hp: f.hp, max: f.hp, armour: f.armour, poise: 0, stride: k * 0.4, wait: 0.5 + k * 0.7, did: false, flash: 0 };
   }
 
   const say = (w, type, o = {}) => w.events.push({ type, ...o });
@@ -73,7 +99,7 @@ SW.combat = (() => {
     if (h.state === "down") { h.vx *= 0.9; return move(w, h); }
     if (h.state === "relight") { h.vx = 0; if (h.t > 0.9 && !w.lit) { w.lit = 0.001; say(w, "relight"); } if (h.t > 2.8) go(h, "idle"); return move(w, h); }
 
-    const near = w.foes.some((f) => here(f) && Math.abs(f.x - h.x) < 230);
+    const near = w.foes.some((f) => here(f) && f.aware !== false && Math.abs(f.x - h.x) < 230 && Math.abs(f.y - h.y) < 110);
     h.guard += ((near ? 1 : 0) - h.guard) * 0.1;
     const cancel = FREE.has(h.state) || (m && h.t >= m.next) || h.state === "charge" || (h.state === "cast" && h.t > 0.26);
     const early = cancel || (m && h.t > m.off); // rolling away is allowed sooner than striking again
@@ -89,7 +115,7 @@ SW.combat = (() => {
       h.want.special = 0;
       if (h.energy < BURST.cost || w.burst) say(w, "deny");
       else {
-        const aim = w.foes.filter(here).sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x) + ((a.x - h.x) * h.face < 0 ? 60 : 0) - ((b.x - h.x) * h.face < 0 ? 60 : 0)).find((f) => Math.abs(f.x - h.x) < 260);
+        const aim = w.foes.filter((f) => here(f) && Math.abs(f.y - h.y) < 110).sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x) + ((a.x - h.x) * h.face < 0 ? 60 : 0) - ((b.x - h.x) * h.face < 0 ? 60 : 0)).find((f) => Math.abs(f.x - h.x) < 260);
         if (aim) h.face = Math.sign(aim.x - h.x) || h.face;
         h.energy -= BURST.cost;
         go(h, "cast");
@@ -120,7 +146,7 @@ SW.combat = (() => {
       if (!i.attack && h.t > 0.14) { const full = h.did; swing(w, "heavy"); h.full = full; }
     } else if (MOVES[h.state]) {
       if (h.ground) h.vx *= 0.86;
-      if (h.t >= MOVES[h.state].on && h.t <= MOVES[h.state].off) strike(w, h.state);
+      if (h.t >= MOVES[h.state].on && h.t <= MOVES[h.state].off) { strike(w, h.state); cut(w, h.state); }
       if (h.state === "heavy" && !h.did && h.t > 0.13) { h.did = true; say(w, "slam", { x: h.x + h.face * 44, y: h.y, power: h.full ? 1 : 0.6 }); }
       if (h.t >= MOVES[h.state].len) go(h, h.ground ? "idle" : "jump");
     } else if (h.state === "dodge") {
@@ -154,9 +180,65 @@ SW.combat = (() => {
     move(w, h);
     if (!w.found && L.inHollow(h.x, h.y)) { w.found = true; say(w, "found", { x: h.x, y: h.y }); }
     if (i.interact && !w.last.interact && h.ground && L.inHollow(h.x, h.y)) {
-      if (Math.abs(h.x - L.HOLLOW.spring) < 26 && (h.hp < 100 || h.energy < 100)) { h.hp = h.energy = 100; say(w, "spring", { x: L.HOLLOW.spring, y: h.y }); }
+      if (Math.abs(h.x - L.HOLLOW.spring) < 26 && (h.hp < h.max || h.energy < 100)) { h.hp = h.max; h.energy = 100; say(w, "spring", { x: L.HOLLOW.spring, y: h.y }); }
       else if (Math.abs(h.x - L.HOLLOW.stone) < 40) say(w, "read");
+    } else if (i.interact && !w.last.interact && h.ground) use(w, target(w));
+  }
+
+  /* ---- exploring ---- */
+  const level = (x, y) => y ?? L.ground(x);
+  const barred = (w, d) => (d.need && !w.log[d.need] && !has(w, "open-" + d.id)) || (d.crack && !has(w, "open-" + d.id));
+  // What E would act on from here
+  function target(w) {
+    const h = w.hero, by = (x, y, r) => Math.abs(h.x - x) < r && Math.abs(h.y - level(x, y)) < 16;
+    if (!h.ground || w.fighting || h.state === "down" || h.state === "relight") return null;
+    if (w.clear && !w.lit && by(L.BEACON, undefined, 46)) return { act: "relight" };
+    const f = L.FINDS.find((q) => !has(w, q.id) && by(q.x, q.y, 28) && !(q.after && !has(w, q.after)));
+    if (f) return { act: "take", ...f };
+    if (has(w, "warden") && !has(w, "bell") && by(L.BELL, undefined, 50)) return { act: "bell" };
+    const d = L.DOORS.find((q) => by(q.x, undefined, 30) && !(q.crack && barred(w, q)));
+    if (d) return { act: "door", ...d };
+    const fire = w.lit !== 0 || h.hp < h.max ? L.FIRES.find((q) => by(q.x, undefined, 46) && (q.id !== "watch" || w.free)) : null;
+    if (fire) return { act: "rest", ...fire };
+    const again = L.FINDS.find((q) => q.kind === "lore" && by(q.x, q.y, 28));
+    return again ? { act: "take", ...again } : null;
+  }
+  function use(w, t) {
+    const h = w.hero, g = w.log;
+    if (!t || !FREE.has(h.state)) return;
+    if (t.act === "relight") { h.face = Math.sign(L.BEACON - h.x) || 1; go(h, "relight"); }
+    else if (t.act === "take") {
+      const first = !has(w, t.id);
+      if (first) {
+        for (const k of ["cap", "shard", "iron"]) g[k] += t[k] || 0;
+        if (t.ember) { g.ember++; h.max += EMBER; h.hp = h.max; }
+        if (t.kind === "key") g.key = true;
+        took(w, t.id);
+      }
+      say(w, t.kind === "lore" ? "lore" : "take", { ...t, first, x: t.x, y: level(t.x, t.y) });
+    } else if (t.act === "bell") { took(w, "bell"); bounds(w); say(w, "toll", { x: L.BELL, y: h.y }); }
+    else if (t.act === "door") {
+      if (barred(w, t)) return say(w, "locked", { text: t.locked });
+      took(w, "open-" + t.id);
+      say(w, "door", { id: t.id });
+    } else if (t.act === "rest") {
+      h.hp = h.max;
+      g.rest = t.id; w.dirty = true;
+      w.foes.filter((f) => f.home).forEach((f) => { f.state = "gone"; });
+      wake(w);
+      say(w, "rest", { x: t.x, y: h.y, name: t.name });
     }
+  }
+  function enter(w, id) { // step through a door; the picture hides the moment with a fade
+    const d = L.DOORS.find((q) => q.id === id), h = w.hero;
+    Object.assign(h, { x: d.to, y: L.ground(d.to), vx: 0, vy: 0, ground: true, inv: 0.6 });
+    go(h, "idle");
+    w.orbs = []; w.rings = []; w.burst = null; w.holder = null;
+    bounds(w);
+  }
+  function arrive(w) { // the first time a place is reached, it is remembered
+    const h = w.hero;
+    for (const [id, name, l, r, top = -999, low = 999] of L.PLACES) if (h.x > l && h.x < r && h.y > top && h.y < low && !w.log.seen.includes(id)) { w.log.seen.push(id); w.dirty = true; say(w, "place", { name }); }
   }
 
   function move(w, a) {
@@ -179,7 +261,7 @@ SW.combat = (() => {
       }
     }
     a.coyote = Math.max(0, (a.coyote || 0) - DT);
-    const [l, r] = me ? w.gate : [LEFT, RIGHT];
+    const [l, r] = me ? w.gate : a.home || [LEFT, RIGHT];
     a.x = Math.min(r, Math.max(l, a.x));
     if (me && a.state === "run") {
       const s = a.stride;
@@ -197,26 +279,32 @@ SW.combat = (() => {
       wound(w, f, m.dmg * (full ? 1.5 : 1), { poise: m.poise + (full ? 1 : 0), push: m.push * h.face, stop: m.stop + (full ? 0.04 : 0), heavy: name === "heavy", gain: name === "heavy" ? 12 : 8, y: h.y - 44 });
     }
   }
+  function cut(w, name) { // a blade puts out a light in the air, and a heavy one brings down a weak wall
+    const h = w.hero, box = reach(h, MOVES[name].box);
+    for (const o of w.orbs) if (!o.done && touches(box, o.x, o.y + 8, 8, 16)) { o.done = true; h.energy = Math.min(100, h.energy + 4); say(w, "snuff", { x: o.x, y: o.y }); }
+    if (name === "heavy") for (const d of L.DOORS) if (d.crack && barred(w, d) && Math.abs(h.x + h.face * 34 - d.x) < 44 && Math.abs(h.y - L.ground(d.x)) < 20) { took(w, "open-" + d.id); say(w, "crumble", { x: d.x, y: L.ground(d.x) }); }
+  }
   function wound(w, f, dmg, o) {
-    const F = FOES[f.kind], cracked = f.armour && (o.heavy || o.void), open = f.state === "broken";
+    const F = FOES[f.kind], solid = F.body === "hollowed", cracked = f.armour && (o.heavy || o.void), open = f.state === "broken";
     if (f.armour && !cracked) dmg *= 0.4;
     if (open) dmg *= 1.4;
     f.hp -= dmg;
     f.flash = 0.09;
     f.seen = 3;
+    f.aware = true;
     w.freeze = Math.max(w.freeze, o.stop);
     w.stats.hits++;
     w.hero.energy = Math.min(100, w.hero.energy + (o.gain || 0));
     const dir = Math.sign(o.push) || 1;
     say(w, "hit", { x: f.x - dir * F.w * 0.4, y: o.y ?? f.y - F.h * 0.55, dir, power: o.poise, clang: f.armour && !cracked, kind: f.kind, void: o.void, dmg });
-    f.poise += o.poise;
+    if (!(F.boss && w.time < (f.steady || 0))) f.poise += o.poise; // a great foe cannot be knocked about without end
     if (f.hp <= 0) {
       if (w.holder === f.id) release(w, 0.5);
       go(f, "die");
-      f.vx = dir * (f.kind === "hollowed" ? 40 : 120);
+      f.vx = dir * (solid ? 40 : F.boss ? 60 : 120);
       w.slow = 0.22;
-      w.hero.hp = Math.min(100, w.hero.hp + (f.kind === "hollowed" ? 18 : 7));
-      say(w, "die", { x: f.x, y: f.y - F.h * 0.5, kind: f.kind, h: F.h, id: f.id });
+      w.hero.hp = Math.min(w.hero.max, w.hero.hp + (F.boss ? w.hero.max : solid ? 18 : 7));
+      say(w, "die", { x: f.x, y: f.y - F.h * 0.5, kind: f.kind, body: F.body, boss: F.boss, h: F.h, id: f.id });
     } else if (cracked) {
       f.armour = false;
       f.poise = 0;
@@ -225,12 +313,13 @@ SW.combat = (() => {
       go(f, "broken");
       f.vx = o.push * 0.4;
       say(w, "break", { x: f.x, y: f.y - 50, dir });
-    } else if (f.kind === "wretched" || (!f.armour && f.poise >= 3 && !open)) {
+    } else if ((!solid && (!F.boss || f.poise >= 7)) || (solid && !f.armour && f.poise >= (F.boss ? 6 : 3) && !open)) {
       f.poise = 0;
       if (w.holder === f.id) release(w, 0.3);
       go(f, "hurt");
+      f.steady = w.time + 3;
       f.vx = o.push;
-      if (f.kind === "wretched" && o.poise > 1) { f.vy = -120; f.ground = false; }
+      if (F.body === "wretched" && o.poise > 1) { f.vy = -120; f.ground = false; }
     } else f.vx += o.push * 0.12;
   }
 
@@ -257,28 +346,50 @@ SW.combat = (() => {
   const release = (w, wait) => { w.holder = null; w.turn = wait; };
   function foe(w, f) {
     const h = w.hero, F = FOES[f.kind], dx = h.x - f.x, d = Math.abs(dx), free = h.state !== "down";
+    if (f.home && !f.aware && (d > 900 || f.state === "gone")) return; // too far away to matter
     f.t += DT;
     f.flash = Math.max(0, f.flash - DT);
     f.wait = Math.max(0, f.wait - DT);
     f.seen = Math.max(0, (f.seen || 0) - DT);
     const turnTo = () => { f.face = Math.sign(dx) || f.face; }, take = () => { w.holder = f.id; };
     const ready = free && w.holder === null && w.turn <= 0 && f.wait <= 0;
+    const big = F.size, solid = F.body === "hollowed", low = Math.abs(h.y - f.y);
+    if (f.home && !F.boss) { // it notices what comes close, and lets go of what gets away
+      const saw = f.aware;
+      f.aware = free && low < 70 && h.x > f.home[0] - 60 && h.x < f.home[1] + 60 && d < F.sight * (saw ? 1.6 : 1) && L.space(h.x) === L.space(f.x);
+      if (f.aware && f.state === "sleep") { go(f, "rise"); say(w, "stir", { x: f.x, y: f.y }); }
+      else if (f.aware && !saw) { f.wait = Math.max(f.wait, 0.45); say(w, "stir", { x: f.x, y: f.y }); }
+    }
     switch (f.state) {
       case "hidden": case "sleep": return;
       case "rise": if (f.t > 1.3) go(f, "idle"); break;
       case "enter": if (f.ground && f.t > 0.1) { go(f, "skid"); say(w, "thud", { x: f.x, y: f.y }); } break;
       case "idle": case "walk": case "run": {
+        if (f.home && !f.aware && !F.boss) { // walking its own ground
+          const to = f.post + Math.sin(w.time * 0.23 + f.id) * 46, away = to - f.x, on = Math.abs(away) > 8 ? 0.42 : 0;
+          if (on) f.face = Math.sign(away);
+          f.vx += (f.face * on * F.speed - f.vx) * 0.12;
+          if ((on ? "walk" : "idle") !== f.state) go(f, on ? "walk" : "idle");
+          f.stride += (Math.abs(f.vx) * DT) / (solid ? 40 : 34);
+          break;
+        }
         turnTo();
-        const far = f.kind === "hollowed" ? 58 : 118, gap = d - far;
-        const pace = !free ? 0 : f.kind === "hollowed" ? (gap > 4 ? 1 : 0) : gap > 70 ? 2 : gap > 14 ? 1 : gap < -34 ? -1 : 0;
+        if (F.body === "mourner") {
+          const pace = d < 105 ? -1 : d > 215 ? 1 : 0;
+          f.vx += (f.face * pace * F.speed - f.vx) * 0.08;
+          if (ready && d < 270 && low < 90) { take(); go(f, "invoke"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 70, kind: f.kind }); }
+          break;
+        }
+        const far = (solid ? 58 : 118) * (solid ? big : 1), gap = d - far;
+        const pace = !free ? 0 : solid ? (gap > 4 ? 1 : 0) : gap > 70 ? 2 : gap > 14 ? 1 : gap < -34 ? -1 : 0;
         f.vx += (f.face * pace * F.speed - f.vx) * 0.12;
         const next = !pace ? "idle" : pace === 2 ? "run" : "walk";
         if (next !== f.state) go(f, next);
-        f.stride += (Math.abs(f.vx) * DT * Math.sign(pace || 1)) / (f.kind === "hollowed" ? 40 : pace === 2 ? 70 : 34);
-        if (!ready) break;
-        if (f.kind === "hollowed" && d < 76) { take(); go(f, w.rnd() < 0.55 ? "slam" : "sweep"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 80, kind: f.kind }); }
-        else if (f.kind === "wretched" && d < 44) { take(); go(f, "swipe"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 40, kind: f.kind }); }
-        else if (f.kind === "wretched" && d < 190) { take(); go(f, "crouch"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 34, kind: f.kind }); }
+        f.stride += (Math.abs(f.vx) * DT * Math.sign(pace || 1)) / ((solid ? 40 : pace === 2 ? 70 : 34) * big);
+        if (!ready || low > 60) break;
+        if (solid && d < 76 * big) { take(); go(f, w.rnd() < 0.55 ? "slam" : "sweep"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 80 * big, kind: f.kind }); }
+        else if (F.body === "wretched" && d < 44 * big) { take(); go(f, "swipe"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 40, kind: f.kind }); }
+        else if (F.body === "wretched" && d < 190 * big) { take(); go(f, "crouch"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 34, kind: f.kind }); }
         break;
       }
       case "slam": case "sweep": {
@@ -286,43 +397,60 @@ SW.combat = (() => {
         if (f.t < on - 0.18) turnTo(); // commits just before the blow, so a roll past it works
         f.vx = f.t > on - 0.06 && f.t < off ? f.face * (slam ? 130 : 170) : f.vx * 0.8;
         if (f.t >= on - 0.04 && !f.woosh) { f.woosh = true; say(w, "foeSwing", { x: f.x, y: f.y }); }
-        if (f.t >= on && f.t <= off && !f.did && touches(reach(f, slam ? [-14, 76, -96, 0] : [-14, 72, -78, -6]), h.x, h.y, 8, h.state === "dodge" ? 30 : 68)) f.did = hurt(w, f, slam ? 32 : 24, f.face * 190);
-        if (slam && f.t >= 0.79 && !f.boom) { f.boom = true; say(w, "slam", { x: f.x + f.face * 60, y: L.ground(f.x + f.face * 60), power: 0.8, foe: true }); }
-        if (f.t > (slam ? 1.7 : 1.35)) { f.woosh = f.boom = false; f.wait = 0.5 + w.rnd() * 0.7; release(w, 0.25); go(f, "idle"); }
+        if (f.t >= on && f.t <= off && !f.did && touches(reach(f, (slam ? [-14, 76, -96, 0] : [-14, 72, -78, -6]).map((v) => v * big)), h.x, h.y, 8, h.state === "dodge" ? 30 : 68)) f.did = hurt(w, f, Math.round((slam ? 32 : 24) * F.bite), f.face * 190);
+        if (slam && f.t >= 0.79 && !f.boom) { f.boom = true; const x = f.x + f.face * 60 * big; say(w, "slam", { x, y: L.floor(x, f.y), power: F.boss ? 1.2 : 0.8, foe: true }); if (F.boss) w.rings.push({ x, y: f.y, r: 0 }); }
+        if (!slam && F.chain && f.t > 0.82 && f.chain === undefined) f.chain = d < 100 * big && w.rnd() < F.chain;
+        if (!slam && f.chain && f.t > 0.95) { f.woosh = f.boom = false; f.chain = undefined; go(f, "slam"); say(w, "tell", { id: f.id, x: f.x, y: f.y - 80 * big, kind: f.kind }); break; }
+        if (f.t > (slam ? 1.7 : 1.35)) { f.chain = undefined; f.woosh = f.boom = false; f.wait = 0.5 + w.rnd() * 0.7; release(w, 0.25); go(f, "idle"); }
         break;
       }
       case "crouch":
         f.vx *= 0.8;
         if (f.t < 0.34) turnTo();
-        if (f.t > 0.52) { go(f, "lunge"); f.vx = f.face * 330; f.vy = -150; f.ground = false; say(w, "lunge", { x: f.x, y: f.y }); }
+        if (f.t > 0.52) { go(f, "lunge"); f.vx = f.face * (F.boss ? 390 : 330); f.vy = F.boss ? -170 : -150; f.ground = false; say(w, "lunge", { x: f.x, y: f.y }); }
         break;
       case "lunge":
-        if (!f.did && touches({ l: f.x - 24, r: f.x + 24, t: f.y - 38, b: f.y - 4 }, h.x, h.y, 8, h.state === "dodge" ? 30 : 66)) f.did = hurt(w, f, 22, f.face * 170);
+        if (!f.did && touches({ l: f.x - 24 * big, r: f.x + 24 * big, t: f.y - 38 * big, b: f.y - 4 }, h.x, h.y, 8, h.state === "dodge" ? 30 : 66)) f.did = hurt(w, f, Math.round(22 * F.bite), f.face * 170);
         if (f.ground && f.t > 0.1) { go(f, "skid"); say(w, "skid", { x: f.x, y: f.y, face: f.face }); }
         break;
-      case "skid": f.vx *= 0.9; if (f.t > 0.8) { f.wait = 0.5 + w.rnd() * 0.9; if (w.holder === f.id) release(w, 0.3); go(f, "idle"); } break;
+      case "invoke":
+        f.vx *= 0.85;
+        turnTo();
+        if (f.t > 0.85 && !f.did) { f.did = true; const x = f.x + f.face * 16, y = f.y - 62, a = Math.atan2(h.y - 38 - y, h.x - x); w.orbs.push({ id: f.id, x, y, vx: Math.cos(a) * ORB.speed, vy: Math.sin(a) * ORB.speed, t: 0 }); release(w, 0.45); say(w, "orb", { x, y }); }
+        if (f.t > 1.35) { f.wait = 1.3 + w.rnd() * 1.2; if (w.holder === f.id) release(w, 0.3); go(f, "idle"); }
+        break;
+      case "skid": f.vx *= 0.9;
+        if (F.boss && f.t > 0.42 && !f.twice && w.rnd() < 0.6) { f.twice = true; go(f, "crouch"); f.t = 0.12; say(w, "tell", { id: f.id, x: f.x, y: f.y - 50, kind: f.kind }); break; } // the Mother may leap again
+        if (f.t > 0.8) { f.twice = false; f.wait = 0.5 + w.rnd() * 0.9; if (w.holder === f.id) release(w, 0.3); go(f, "idle"); } break;
       case "swipe":
         f.vx *= 0.85;
         if (f.t < 0.3) turnTo();
         if (f.t >= 0.42 && !f.woosh) { f.woosh = true; f.vx = f.face * 120; say(w, "claw", { x: f.x + f.face * 28, y: f.y - 24, face: f.face }); }
-        if (f.t >= 0.43 && f.t < 0.54 && !f.did && touches(reach(f, [0, 44, -46, 0]), h.x, h.y, 8, h.state === "dodge" ? 30 : 66)) f.did = hurt(w, f, 16, f.face * 130);
+        if (f.t >= 0.43 && f.t < 0.54 && !f.did && touches(reach(f, [0, 44 * big, -46 * big, 0]), h.x, h.y, 8, h.state === "dodge" ? 30 : 66)) f.did = hurt(w, f, Math.round(16 * F.bite), f.face * 130);
         if (f.t > 0.95) { f.woosh = false; f.wait = 0.6 + w.rnd() * 0.8; release(w, 0.25); go(f, "idle"); }
         break;
-      case "hurt": f.vx *= 0.9; f.woosh = f.boom = false; if (f.t > (f.kind === "hollowed" ? 0.5 : 0.38)) { f.wait = Math.max(f.wait, 0.35); go(f, "idle"); } break;
-      case "broken": f.vx *= 0.85; f.woosh = f.boom = false; if (f.t > 1.95) { f.wait = 0.3; go(f, "idle"); } break;
-      case "die": f.vx *= 0.9; if (f.t > (f.kind === "hollowed" ? 2 : 1.4)) go(f, "gone"); break;
+      case "hurt": f.vx *= 0.9; f.woosh = f.boom = false; if (f.t > (solid ? 0.5 : 0.38)) { f.wait = Math.max(f.wait, 0.35); go(f, "idle"); } break;
+      case "broken": f.vx *= 0.85; f.woosh = f.boom = false; if (f.t > (F.boss ? 1.5 : 1.95)) { f.steady = w.time + 3; f.wait = 0.3; go(f, "idle"); } break;
+      case "die": f.vx *= 0.9; if (f.t > (solid ? 2 : 1.4)) go(f, "gone"); break;
       default: return;
     }
     if (f.state === "gone") return;
+    if (F.boss && alive(f) && !f.half && f.hp < f.max / 2 && (f.state === "idle" || f.state === "walk" || f.state === "run")) { // the second half of a great fight
+      f.half = true;
+      if (solid) f.armour = true;
+      else for (const s of [-1, 1]) { const x = Math.min(f.home[1] - 40, Math.max(f.home[0] + 40, h.x + s * 170)); w.foes.push(Object.assign(makeFoe("wretched", x, -1, s > 0 ? 1 : 0), { home: f.home, call: true, aware: true, state: "enter", y: L.ground(x) - 150, ground: false, post: x })); }
+      say(w, solid ? "mend" : "howl", { x: f.x, y: f.y - F.h * 0.6 });
+    }
     // enemies keep out of each other
-    for (const o of w.foes) if (o !== f && here(o) && here(f) && Math.abs(o.x - f.x) < 34) f.x += (f.x < o.x ? -1 : 1) * 0.4;
+    for (const o of w.foes) if (o !== f && here(o) && here(f) && Math.abs(o.x - f.x) < 34 && Math.abs(o.y - f.y) < 40) f.x += (f.x < o.x ? -1 : 1) * 0.4;
     move(w, f);
     // bodies have weight: only a roll or a leap passes through
-    const side = f.x - h.x, over = (f.kind === "hollowed" ? 38 : 30) - Math.abs(side);
+    const side = f.x - h.x, over = (solid ? 38 * big : F.body === "mourner" ? 0 : 30 * big) - Math.abs(side);
     if (over > 0 && here(f) && f.state !== "lunge" && h.ground && Math.abs(h.y - f.y) < 30 && !["dodge", "down", "relight"].includes(h.state)) {
-      const by = Math.min(over, 3) * (Math.sign(side) || 1), stay = f.kind === "hollowed" ? 0.8 : 0.4;
+      const by = Math.min(over, 3) * (Math.sign(side) || 1), stay = solid || F.boss ? 0.8 : 0.4;
       h.x = Math.min(w.gate[1], Math.max(w.gate[0], h.x - by * stay));
-      f.x = Math.min(RIGHT, Math.max(LEFT, f.x + by * (1 - stay)));
+      const [l, r] = f.home || [LEFT, RIGHT];
+      f.x = Math.min(r, Math.max(l, f.x + by * (1 - stay)));
     }
   }
 
@@ -340,6 +468,22 @@ SW.combat = (() => {
     if (b.t > 0.75) w.burst = null;
   }
 
+  function flying(w) { // lights in the air, and rings that run along the ground: jump those
+    const h = w.hero, tall = h.state === "dodge" ? 30 : 66;
+    for (const o of w.orbs) {
+      o.t += DT; o.x += o.vx * DT; o.y += o.vy * DT;
+      if (!o.hit && !o.done && touches({ l: o.x - 6, r: o.x + 6, t: o.y - 6, b: o.y + 6 }, h.x, h.y, 8, tall)) { if (hurt(w, { x: o.x - o.vx }, ORB.dmg, Math.sign(o.vx) * 130)) o.done = true; else if (h.state === "dodge") o.hit = true; }
+      if (o.t > ORB.life || o.y > L.ground(o.x)) o.done = true;
+      if (o.done) say(w, "fade", { x: o.x, y: o.y });
+    }
+    w.orbs = w.orbs.filter((o) => !o.done);
+    for (const q of w.rings) {
+      q.r += RING.speed * DT;
+      if (!q.hit && h.ground && Math.abs(h.y - L.ground(h.x)) < 4 && Math.abs(Math.abs(h.x - q.x) - q.r) < 9) q.hit = hurt(w, { x: q.x }, RING.dmg, (Math.sign(h.x - q.x) || 1) * 150) || h.state === "dodge";
+    }
+    w.rings = w.rings.filter((q) => q.r < RING.far);
+  }
+
   const NONE = { move: 0, jump: false, attack: false, special: false, dodge: false, interact: false, down: false, walk: false };
   function step(w, input = NONE) {
     w.input = input;
@@ -353,29 +497,37 @@ SW.combat = (() => {
     w.time += DT;
     w.slow = Math.max(0, w.slow - DT);
     w.turn = Math.max(0, w.turn - DT);
-    if (w.lit) w.lit = Math.min(1, w.lit + DT * 0.6);
+    if (w.lit && w.lit < 1) { w.lit = Math.min(1, w.lit + DT * 0.6); if (w.lit === 1) { w.log.lit = true; w.log.rest = "watch"; w.dirty = true; bounds(w); } }
     hero(w);
     if (w.burst) burst(w);
     for (const f of w.foes) foe(w, f);
+    flying(w);
+    arrive(w);
+    const lair = w.lair || L.LAIRS.find((q) => !has(w, q.id) && w.hero.x > q.at[0] && w.hero.x < q.at[1]);
+    if (lair) {
+      const f = w.foes.find((q) => q.lair === lair.id), crowd = w.foes.filter((q) => q.call);
+      if (!w.lair && f) { w.lair = lair; w.fighting = true; w.gate = lair.gate; f.aware = true; w.boss = f; go(f, f.armour ? "rise" : "idle"); f.wait = 1.2; say(w, "lair", { name: lair.name, x: f.x, y: f.y }); }
+      else if (w.lair && f && !alive(f)) { for (const q of crowd) if (alive(q)) { q.hp = 0; go(q, "die"); } w.lair = w.boss = null; w.fighting = false; w.holder = null; took(w, lair.id); bounds(w); say(w, "slain", { name: lair.name, id: lair.id }); }
+    }
     const v = WAVES[w.wave];
     if (v && w.hero.x > v.at && !w.fighting) {
       w.fighting = true;
       w.gate = v.gate;
       say(w, "wave", { n: w.wave });
       for (const f of w.foes) if (f.wave === w.wave) {
-        if (f.kind === "hollowed") go(f, "rise");
+        if (f.armour) go(f, "rise");
         else { go(f, "enter"); f.y = L.ground(f.x) - 150; f.vy = 0; f.ground = false; f.face = Math.sign(w.hero.x - f.x) || -1; f.vx = f.face * 60; }
       }
-    } else if (w.fighting && w.foes.every((f) => f.wave !== w.wave || !alive(f))) {
+    } else if (w.fighting && !w.lair && w.foes.every((f) => f.wave !== w.wave || !alive(f))) {
       w.fighting = false;
       w.wave++;
-      w.gate = [LEFT, WAVES[w.wave] ? WAVES[w.wave].gate[1] : RIGHT];
       if (!WAVES[w.wave]) w.clear = true;
+      w.log.wave = Math.max(w.log.wave, w.wave); w.dirty = true;
+      bounds(w);
       w.holder = null;
       say(w, "won", { n: w.wave, last: w.clear });
     }
-    if (w.clear && !w.lit && w.hero.ground && input.interact && !w.last.interact && Math.abs(w.hero.x - L.BEACON) < 46 && w.hero.state !== "relight") { w.hero.face = Math.sign(L.BEACON - w.hero.x) || 1; go(w.hero, "relight"); }
     w.last = { ...input };
   }
-  return { create, step, running, WAVES, MOVES, FOES, BURST, DT, here };
+  return { create, step, enter, target, has, blank, running, WAVES, MOVES, FOES, BURST, RING, DT, here };
 })();
