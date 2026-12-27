@@ -1,7 +1,7 @@
 /* All sound is made in the browser with Web Audio; there are no audio files.
    Nothing plays until the player turns music or effects on. */
 SW.audio = (() => {
-  let ctx, musicBus, sfxBus, echo, timer, wind, nextBar = 0, bar = 0;
+  let ctx, musicBus, sfxBus, echo, timer, wind, rainfall, raining = false, nextBar = 0, bar = 0;
   const set = { musicOn: false, music: 0.5, sfxOn: false, sfx: 0.6 };
   const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
@@ -81,7 +81,38 @@ SW.audio = (() => {
     undo: () => { note(sfxBus, { f: 440, to: 220, len: 0.25, type: "triangle", vol: 0.15 }); },
     deny: () => { note(sfxBus, { f: 130, len: 0.12, type: "square", vol: 0.06, cut: 700 }); note(sfxBus, { f: 98, at: 0.12, len: 0.2, type: "square", vol: 0.06, cut: 700 }); },
     spirit: () => { note(sfxBus, { f: 660, to: 990, len: 0.3, vol: 0.12, attack: 0.05 }); note(sfxBus, { f: 990, to: 1320, at: 0.12, len: 0.4, vol: 0.07, attack: 0.05 }); },
+    /* the combat room */
+    step: () => hiss(sfxBus, { len: 0.06, vol: 0.05, from: 500, to: 260 }),
+    jump: () => hiss(sfxBus, { len: 0.16, vol: 0.09, from: 400, to: 1100 }),
+    land: () => { thump(110, 0.12, 0.22); hiss(sfxBus, { len: 0.1, vol: 0.1, from: 500, to: 200 }); },
+    dodge: () => { hiss(sfxBus, { len: 0.28, vol: 0.16, from: 300, to: 1500 }); hiss(sfxBus, { at: 0.2, len: 0.12, vol: 0.08, from: 700, to: 250 }); },
+    swing: () => hiss(sfxBus, { len: 0.14, vol: 0.22, from: 900 * vary(), to: 3200 }),
+    swing3: () => hiss(sfxBus, { len: 0.2, vol: 0.28, from: 500 * vary(), to: 2600 }),
+    heavy: () => { hiss(sfxBus, { len: 0.3, vol: 0.34, from: 260, to: 2000 }); note(sfxBus, { f: 160, to: 60, len: 0.25, type: "sawtooth", vol: 0.1, cut: 400 }); },
+    bigSwing: () => { hiss(sfxBus, { len: 0.26, vol: 0.3, from: 220, to: 1300 }); },
+    ready: () => { note(sfxBus, { f: 520, to: 1040, len: 0.2, type: "triangle", vol: 0.12 }); bell(86, 0.05, 0.06, 0.5); },
+    hit: () => { thump(190 * vary(), 0.12, 0.4); hiss(sfxBus, { len: 0.09, vol: 0.4, from: 2400, to: 500 }); },
+    crunch: () => { thump(130, 0.24, 0.6); hiss(sfxBus, { len: 0.16, vol: 0.5, from: 1800, to: 240 }); hiss(sfxBus, { at: 0.03, len: 0.2, vol: 0.2, from: 500, to: 130 }); },
+    clang: () => { const k = vary(); for (const [f, v] of [[1240, 0.11], [1873, 0.08], [2790, 0.05]]) note(sfxBus, { f: f * k, len: 0.34, type: "triangle", vol: v }); hiss(sfxBus, { len: 0.05, vol: 0.4, from: 5000, to: 2600 }); thump(170, 0.08, 0.25); },
+    break: () => { sounds.crunch(); for (let i = 0; i < 6; i++) note(sfxBus, { f: 700 + Math.random() * 1900, at: 0.03 + i * 0.055, len: 0.22, type: "triangle", vol: 0.07 }); },
+    slam: () => { thump(95, 0.5, 0.8); hiss(sfxBus, { len: 0.4, vol: 0.4, from: 700, to: 90 }); },
+    tell: () => { note(sfxBus, { f: 1480, to: 1760, len: 0.16, type: "triangle", vol: 0.09 }); note(sfxBus, { f: 740, to: 880, len: 0.2, vol: 0.09 }); },
+    snarl: () => { note(sfxBus, { f: 210, to: 90, len: 0.32, type: "sawtooth", vol: 0.16, cut: 900 }); hiss(sfxBus, { len: 0.3, vol: 0.18, from: 900, to: 350 }); },
+    yelp: () => { note(sfxBus, { f: 420, to: 110, len: 0.4, type: "sawtooth", vol: 0.12, cut: 1200 }); hiss(sfxBus, { at: 0.3, len: 1, vol: 0.09, from: 600, to: 3500 }); },
+    die: () => { note(sfxBus, { f: 120, to: 38, len: 1, type: "sawtooth", vol: 0.2, cut: 420 }); thump(80, 0.4, 0.5, 0.55); hiss(sfxBus, { at: 0.7, len: 1.3, vol: 0.1, from: 500, to: 3500 }); },
+    wave: () => { note(sfxBus, { f: 73, to: 69, len: 1.6, type: "sawtooth", vol: 0.16, attack: 0.3, cut: 420 }); note(sfxBus, { f: 77, to: 73, len: 1.6, type: "sawtooth", vol: 0.12, attack: 0.4, cut: 420 }); },
+    hurt: () => { thump(150, 0.2, 0.55); hiss(sfxBus, { len: 0.14, vol: 0.35, from: 1500, to: 260 }); note(sfxBus, { f: 230, to: 120, len: 0.2, type: "triangle", vol: 0.16 }); },
+    fall: () => { sounds.hurt(); note(sfxBus, { f: 110, to: 41, len: 2, type: "sawtooth", vol: 0.16, cut: 360 }); thump(70, 0.5, 0.5, 0.8); },
+    perfect: () => { bell(81, 0, 0.12, 1.2); bell(88, 0.06, 0.09, 1); hiss(sfxBus, { len: 0.5, vol: 0.12, from: 4000, to: 500 }); },
+    cast: () => { note(sfxBus, { f: 180, to: 720, len: 0.24, type: "sawtooth", vol: 0.1, cut: 1400 }); hiss(sfxBus, { len: 0.24, vol: 0.14, from: 400, to: 3000 }); },
+    burst: () => { thump(110, 0.6, 0.8); hiss(sfxBus, { len: 0.6, vol: 0.4, from: 3000, to: 200 }); note(sfxBus, { f: 880, to: 110, len: 0.5, type: "triangle", vol: 0.14 }); },
+    won: () => [62, 69, 74].forEach((m, i) => bell(m, i * 0.12, 0.09)),
+    clear: () => [50, 57, 62, 66, 69, 74].forEach((m, i) => bell(m, i * 0.14, 0.11, 2)),
+    relight: () => { hiss(sfxBus, { len: 1.6, vol: 0.2, from: 200, to: 2600 }); [[38, 0], [50, 0], [57, 0.2], [62, 0.4], [66, 0.6], [69, 0.8]].forEach(([m, at]) => note(sfxBus, { f: hz(m), at, len: 3.4 - at, type: "sawtooth", vol: 0.08, attack: 0.3, cut: 1300 })); },
+    thunder: () => { hiss(sfxBus, { len: 2.4, vol: 0.5, from: 160, to: 45 }); thump(60, 1.4, 0.3); },
   };
+  const vary = () => 0.9 + Math.random() * 0.2;
+  const thump = (f, len, vol, at = 0) => note(sfxBus, { f, to: f * 0.36, at, len, vol });
   function play(name) {
     if (!set.sfxOn || !wake()) return;
     sfxBus.gain.value = set.sfx;
@@ -106,13 +137,32 @@ SW.audio = (() => {
       nextBar += BAR;
     }
   }
-  function startWind() {
-    const n = ctx.sampleRate * 4, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  const noiseLoop = () => {
+    const n = ctx.sampleRate * 4, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), s = ctx.createBufferSource();
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    wind = ctx.createBufferSource();
+    s.buffer = b;
+    s.loop = true;
+    return s;
+  };
+  // Rain is an effect, so it follows the Effects switch
+  function rain(on = raining) {
+    raining = on;
+    if (!rainfall && !(on && set.sfxOn && wake())) return;
+    if (!rainfall) {
+      const s = noiseLoop(), f = ctx.createBiquadFilter();
+      rainfall = ctx.createGain();
+      rainfall.gain.value = 0.0001;
+      f.type = "highpass";
+      f.frequency.value = 1800;
+      s.connect(f).connect(rainfall).connect(sfxBus);
+      s.start();
+    }
+    sfxBus.gain.value = set.sfx;
+    rainfall.gain.setTargetAtTime(on && set.sfxOn ? 0.028 : 0, ctx.currentTime, 0.4);
+  }
+  function startWind() {
+    wind = noiseLoop();
     const f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
-    wind.buffer = b;
-    wind.loop = true;
     f.type = "bandpass";
     f.frequency.value = 420;
     f.Q.value = 1.4;
@@ -129,6 +179,7 @@ SW.audio = (() => {
   function apply(settings) {
     Object.assign(set, settings);
     if (sfxBus) sfxBus.gain.value = set.sfx;
+    rain();
     if (set.musicOn) {
       if (!wake()) return;
       if (!wind) startWind();
@@ -140,5 +191,5 @@ SW.audio = (() => {
       timer = null;
     }
   }
-  return { play, apply };
+  return { play, rain, apply };
 })();

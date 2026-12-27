@@ -9,6 +9,7 @@
 <script src="../js/core/data.js"></script>
 <script src="../js/core/store.js"></script>
 <script src="../js/core/game.js"></script>
+<script src="../js/rpg/combat.js"></script>
 <script>
   const G = SW.game, out = document.getElementById("out");
   let failed = 0;
@@ -80,6 +81,42 @@
     same(SW.store.clean(JSON.parse(JSON.stringify(s))), s);
     const bad = SW.store.clean({ v: 1, gold: "lots", quests: [{ title: "x", skill: "__proto__" }], days: { nope: 1 }, settings: { music: 9 } });
     same([bad.gold, bad.quests[0].skill, bad.days, bad.settings.music], [0, "discipline", {}, 1]);
+  });
+  // the combat room, stepped without a screen
+  const C = SW.combat, run = (w, seconds, input = {}) => { const seen = []; for (let i = 0; i < seconds * 60; i++) { C.step(w, { move: 0, ...input }); seen.push(...w.events.map((e) => e.type)); w.events.length = 0; } return seen; };
+  const duel = () => { const w = C.create(3), h = w.hero, f = w.foes[0]; Object.assign(h, { x: 300 }); run(w, 1.4); Object.assign(f, { x: 345, wait: 99, state: "idle" }); return [w, h, f]; };
+  test("light blows glance off armor, a heavy blow breaks it", () => {
+    let [w, , f] = duel();
+    run(w, 0.1, { attack: true }); run(w, 0.3);
+    same([f.armour, f.max - f.hp], [true, 4]);
+    [w, , f] = duel();
+    run(w, 0.8, { attack: true });
+    same([run(w, 0.4).includes("break"), f.armour], [true, false]);
+  });
+  test("a swing hurts, and rolling through it does not", () => {
+    for (const [dodge, hp] of [[false, 68], [true, 100]]) {
+      const [w, h, f] = duel();
+      Object.assign(f, { state: "slam", t: 0.6, did: false });
+      run(w, 0.02, { dodge });
+      run(w, 0.5);
+      same([h.hp, w.stats.perfect], [hp, dodge ? 1 : 0]);
+    }
+  });
+  test("the spirit's burst costs energy and is refused without it", () => {
+    const [w, h, f] = duel(), hp = f.hp;
+    same(run(w, 0.1, { special: true }).includes("deny"), true);
+    run(w, 0.3);
+    h.energy = 50;
+    run(w, 0.1, { special: true });
+    run(w, 0.4);
+    same([h.energy, f.hp], [10, hp - 24]);
+  });
+  test("only one enemy attacks at a time", () => {
+    const w = C.create(5, 1), busy = ["slam", "sweep", "crouch", "lunge", "swipe"];
+    w.hero.x = 700;
+    let most = 0, blows = 0;
+    for (let i = 0; i < 1200; i++) { C.step(w); w.hero.hp = 100; most = Math.max(most, w.foes.filter((f) => busy.includes(f.state)).length); blows += w.events.filter((e) => e.type === "hurt").length; w.events.length = 0; }
+    same([most, blows > 2], [1, true]);
   });
   document.title = failed ? `${failed} failed` : "All checks passed";
 </script>
