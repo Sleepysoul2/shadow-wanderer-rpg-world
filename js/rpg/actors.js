@@ -270,7 +270,7 @@ SW.actors = (() => {
   function spirit(o) {
     const p = new Painter(SW_, SH), R = SW.spirits[o.skin || "violet"].ramp, cx = 36, cy = 38, t = o.t, k = o.power || 0, lx = o.lookX || 0, ly = o.lookY || 0;
     for (let y = 0; y < SH; y++) for (let x = 0; x < SW_; x++) {
-      const u = x - cx, v = y - cy, sway = Math.sin(t * 3 + v * 0.12) * Math.max(0, v) * 0.13;
+      const v = y - cy, u = x - cx + (o.lean || 0) * Math.abs(v) * (v > 0 ? 1 : 0.6), sway = Math.sin(t * 3 + v * 0.12) * Math.max(0, v) * 0.13;
       const n = noise(x / 5, y / 7 + t * 5) * 0.65 + noise(x / 2.6 + 40, y / 4 + t * 8) * 0.35;
       const hd = Math.hypot(u / 11, (v + 2) / 12), tail = v > 0 ? Math.abs(u - sway) / Math.max(0.6, 9 - v * 0.25) + Math.max(0, v - 26) * 0.1 : 9;
       const crown = v < 0 ? Math.hypot(u / (10 + n * 4), (v + 3) / (15 + n * 13 + k * 6)) : 9; // flames stream up from the hood

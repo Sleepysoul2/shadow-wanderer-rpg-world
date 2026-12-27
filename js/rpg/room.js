@@ -7,7 +7,7 @@ SW.room = (() => {
   const G = S.G, FIRE = [F.BEACON, G + F.ground(F.BEACON) - 61], FISSURE = 3417, MID = 1540;
   const BLEND = { run: 0.1, idle: 0.14, stop: 0.07, turn: 0.05, land: 0.05, jump: 0.09, dodge: 0.04, a1: 0.05, a2: 0.05, a3: 0.05, heavy: 0.03 }; // seconds to flow into each state
   const STEEL = ["#59628c", "#b9c3df", "#ffffff"], VOID = ["#5a25b8", "#b078ff", "#ffffff"], BLOOD = ["#5a1a2c", "#d0603e", "#ffe0b0"];
-  let app, root, el, ui, L, w, view = {}, parts = [], drops = [], views = new Map(), keys = {}, calm = false, running = false, opts, raf, last, acc, clock, cam, shake, tick, art, sp, hintAt;
+  let app, root, el, ui, L, w, view = {}, parts = [], drops = [], views = new Map(), beat = 0, keys = {}, calm = false, running = false, opts, raf, last, acc, clock, cam, shake, tick, art, sp, hintAt;
 
   const tex = (c) => { const t = PIXI.Texture.from(c); t.source.scaleMode = "nearest"; return t; };
   const sprite = (t, parent, o = {}) => { const s = new PIXI.Sprite(t); Object.assign(s, o); parent.addChild(s); return s; };
@@ -66,7 +66,7 @@ SW.room = (() => {
     L.window = light(L.play, S.ALTAR[0], 130, 210, 0x5a78ff, 0.32, "slow");
     light(L.play, F.HOLLOW.spring, G + 146, 110, 0xa060ff, 0.55, "slow");
     L.flames = T(art.flame);
-    L.shrineFire = fire(S.ALTAR[0], 179, 0.62, "fire"); // the shrine's own light, small but never out
+    L.shrineFire = fire(S.ALTAR[0], 179, 0.5, "fire"); // the shrine's own light, small but never out
     L.flame = fire(...FIRE, 1, "lit"); L.flame.visible = false;
     L.decals = new PIXI.Container(); L.shadow = new PIXI.Container(); L.foes = new PIXI.Container(); L.hero = new PIXI.Container(); L.fx = new PIXI.Container();
     L.cover = new PIXI.Container(); sprite(tex(art.cover.canvas), L.cover, { x: art.cover.x, y: art.cover.y });
@@ -81,7 +81,7 @@ SW.room = (() => {
     for (let i = 0; i < 150; i++) { const s = sprite(PIXI.Texture.WHITE, L.rain, { tint: 0xa8b4e8, width: 1, height: 7 + (i % 5) * 3, rotation: 0.16, alpha: 0.1 + (i % 4) * 0.05 }); drops.push({ s, x: Math.random() * 1060, y: Math.random() * 480, v: 380 + (i % 7) * 34, d: 0.7 + (i % 3) * 0.3 }); }
     // the spirit: body, light, and a place to be
     const c = document.createElement("canvas"); c.width = A.SW; c.height = A.SH;
-    sp = { c, g: c.getContext("2d"), t: 0, x: 40, y: 180, vx: 0, vy: 0, power: 0, fear: 0, look: [1, 0], tex: tex(c), alert: 0 };
+    sp = { c, g: c.getContext("2d"), t: 0, x: 40, y: 180, vx: 0, vy: 0, power: 0, fear: 0, lean: 0, beat: -9, look: [1, 0], tex: tex(c), alert: 0 };
     sp.glow = light(L.hero, 0, 0, 110, 0x8a45ff, 0.5, "none");
     sp.s = sprite(sp.tex, L.hero); sp.s.anchor.set(0.5, 38 / A.SH);
   }
@@ -94,7 +94,6 @@ SW.room = (() => {
     v = { c, g: c.getContext("2d"), tex: tex(c), kind, pose: null, state: "", from: null, cloth: kind === "hero" ? new A.Cloth(5, 8, 6.4, [3.4, 9]) : kind === "hollowed" ? new A.Cloth(3, 8, 4.8, [3.4, 7]) : null };
     v.shadow = sprite(L.glow, L.shadow, { tint: 0x000000, alpha: 0.75 }); v.shadow.anchor.set(0.5);
     v.s = sprite(v.tex, kind === "hero" ? L.hero : L.foes); v.s.anchor.set(A.OX / A.W, A.OY / A.H);
-    if (kind === "hero") L.hero.addChildAt(v.s, 0);
     if (kind !== "hero") { v.bar = new PIXI.Graphics(); L.fx.addChild(v.bar); }
     views.set(a, v);
     return v;
@@ -148,7 +147,7 @@ SW.room = (() => {
     parts.push({ s, x, y, vx, vy, life, max: life, g: o.g || 0, drag: o.drag ?? 1, sway: o.sway || 0, frames: o.frames, long: o.long, bounce: o.bounce, home: o.home, a: o.alpha ?? 1 });
   }
   const play = (x, y, frames, life, o = {}) => bit(x, y, 0, 0, life, o.tint ?? 0xffffff, 1, { tex: frames[0], frames, solid: true, ...o });
-  const dust = (x, y, n, spread = 26) => { for (let i = 0; i < n; i++) bit(x + R(-6, 6), y - R(0, 4), R(-spread, spread), R(-14, -2), R(0.3, 0.6), 0xffffff, 1, { tex: L.puff[0], frames: L.puff, solid: true, drag: 3, foot: true, scale: R(0.7, 1.2) }); };
+  const dust = (x, y, n, spread = 26) => { for (let i = 0; i < n; i++) bit(x + R(-6, 6), y - R(0, 4), R(-spread, spread), R(-14, -2), R(0.3, 0.6), 0xffffff, 1, { tex: L.puff[0], frames: L.puff, solid: true, drag: 3, foot: true }); };
   function sparks(x, y, dir, n, colors, v = 190) { for (let i = 0; i < n; i++) { const a = R(-0.9, 0.9), q = R(0.3, 1) * v; bit(x, y, Math.cos(a) * q * dir, Math.sin(a) * q - 40, R(0.16, 0.42), pick(colors), 1, { g: 420, long: R(2, 6), drag: 2, bounce: true }); } }
   const motes = (x, y, n, r = 26) => { for (let i = 0; i < n; i++) bit(x + R(-r, r), y + R(-r, r), R(-14, 14), R(-52, -12), R(0.6, 1.5), pick([0xb070ff, 0x7a34e0, 0xe6c4ff]), Math.random() > 0.6 ? 2 : 1, { sway: 12 }); };
   const kick = (n) => { if (!calm) shake = Math.max(shake, n); };
@@ -170,7 +169,7 @@ SW.room = (() => {
       case "charged": snd("ready"); for (let i = 0; i < 14; i++) { const a = R(0, TAU); bit(X - w.hero.face * 18 + Math.cos(a) * 26, Y - 36 + Math.sin(a) * 26, -Math.cos(a) * 90, -Math.sin(a) * 90, 0.26, 0xd0a0ff, 1, { long: 3 }); } break;
       case "hit":
         snd(e.clang ? "clang" : e.power > 1 ? "crunch" : "hit");
-        play(X, Y, L.flare, e.power > 1 ? 0.22 : 0.16, { scale: e.power > 1 ? 1.3 : 0.9, solid: false });
+        play(X, Y, L.flare, e.power > 1 ? 0.22 : 0.16, { solid: false, scale: e.power > 1 ? 2 : 1 });
         if (e.clang) sparks(X, Y, -e.dir, 12, [0xffe9b0, 0xffb050, 0xffffff], 210);
         else { sparks(X, Y, e.dir, 9 + e.power * 4, [0x9a4cff, 0x5a1fb0, 0xd9a8ff]); for (let i = 0; i < 5; i++) bit(X, Y, R(20, 120) * e.dir, R(-110, -10), R(0.4, 0.8), 0x2a0f45, 2, { g: 460, solid: true, bounce: true }); }
         kick(e.power > 2 ? 5 : e.power > 1 ? 3 : 1.4);
@@ -247,7 +246,7 @@ SW.room = (() => {
     w = C.create((Math.random() * 1e6) | 0, wave);
     w.named = wave > 0;
     sp.x = w.hero.x - 24; sp.y = G + w.hero.y - 76;
-    Object.assign(cam, { x: clamp(w.hero.x - view.w / 2, 0, F.W - view.w), vx: 0, vy: 0, lead: 0, ref: w.hero.y });
+    Object.assign(cam, { at: -999, px: 0, py: 0, x: clamp(w.hero.x - view.w / 2, 0, F.W - view.w), vx: 0, vy: 0, lead: 0, ref: w.hero.y });
     cam.y = G + cam.ref - view.h * SKYLINE;
     L.flame.visible = false; L.cover.alpha = 1;
     w.burst = null; Object.assign(sp, { power: 0, fear: 0, alert: 0 });
@@ -259,14 +258,14 @@ SW.room = (() => {
     const dpr = window.devicePixelRatio || 1, W = Math.round(el.clientWidth * dpr), H = Math.round(el.clientHeight * dpr);
     view.dpr = dpr;
     const whole = Math.max(2, Math.ceil(H / 320), Math.ceil(W / 700)); // the first room's zoom
-    view.s = Math.round(whole * 1.4) / 2; // 25 to 33% smaller than that, in whole or half steps
+    view.s = Math.max(2, Math.ceil(whole * 0.7 - 0.5), Math.ceil(W / 1050)); // about a third smaller, always a whole number so every art pixel is the same sharp square
     view.w = W / view.s;
     view.h = H / view.s;
-    const half = view.s % 1, k = half || view.s < 4 ? 1 : view.s % 3 === 0 ? 3 : view.s % 2 === 0 ? 2 : 1; // big screens: draw smaller and let the browser enlarge the pixels
-    view.r = Math.ceil(view.s) / k; // a half step is drawn one size up and eased down, so every pixel keeps the same size
+    const k = view.s > 5 && view.s % 2 === 0 ? 2 : 1; // shortcut: past 4K, scenery moves by two screen pixels to spare the graphics card
+    view.r = view.s / k;
     const cw = Math.ceil(view.w), ch = Math.ceil(view.h);
     app.renderer.resize(cw * view.r, ch * view.r);
-    app.canvas.style.cssText = `width:${(cw * view.s) / dpr}px;height:${(ch * view.s) / dpr}px;image-rendering:${half ? "auto" : "pixelated"}`;
+    app.canvas.style.cssText = `width:${(cw * view.s) / dpr}px;height:${(ch * view.s) / dpr}px`;
     root.scale.set(view.r);
     L.white.width = view.w; L.white.height = view.h;
     L.mist.width = L.reeds.width = view.w + 2;
@@ -277,51 +276,58 @@ SW.room = (() => {
     sp.fear = Math.max(0, sp.fear - dt);
     sp.alert = Math.max(0, sp.alert - dt);
     const senses = !w.found && !w.fighting && !foe && Math.abs(o.x - FISSURE) < 190 && o.y <= 4; // it feels the hollow below before you can see it
-    let tx = o.x - o.face * 27, ty = S.G + o.y - 82 + Math.sin(clock * 2.2) * 4, k = 7;
-    if (sp.alert) { tx = o.x + sp.alertX * 26; ty = S.G + o.y - 114; k = 14; } // it rises over what you haven't seen, never in front of the blow
-    else if (o.state === "down") { tx = o.x + o.face * 30; ty = G + o.y - 66 + Math.sin(clock * 1.6) * 2; k = 2.5; }
+    const now = clock + acc;
+    let tx = o.sx - o.face * 28 + Math.sin(now * 0.9) * 3, ty = G + o.sy - 88 + Math.sin(now * 1.9) * 4, k = 5.5;
+    if (sp.alert) { tx = o.sx + sp.alertX * 26; ty = G + o.sy - 114; k = 14; } // it rises over what you haven't seen, never in front of the blow
+    else if (o.state === "down") { tx = o.sx + o.face * 30; ty = G + o.sy - 66 + Math.sin(clock * 1.6) * 2; k = 2.5; }
     else if (w.lit) { tx = FIRE[0] + Math.cos(clock * 0.9) * 40; ty = FIRE[1] - 62 + Math.sin(clock * 1.3) * 10; k = 2; }
-    else if (senses) { tx = FISSURE; ty = G - 78 + Math.sin(clock * 3) * 5; k = 3.4; sp.power = Math.max(sp.power, 0.55); if (Math.random() < 0.3) bit(FISSURE + R(-22, 22), G + 2, R(-4, 4), R(-46, -18), R(0.5, 1.1), pick([0xb070ff, 0xe6c4ff]), 1, { sway: 8 }); }
+    else if (senses) { tx = FISSURE; ty = G - 108 + Math.sin(clock * 3) * 5; k = 3.4; sp.power = Math.max(sp.power, 0.55); if (Math.random() < 0.3) bit(FISSURE + R(-22, 22), G + 2, R(-4, 4), R(-46, -18), R(0.5, 1.1), pick([0xb070ff, 0xe6c4ff]), 1, { sway: 8 }); }
     if (b && !b.done) { const q = clamp(b.t / C.BURST.fly) ** 1.6, f = sp.fly || sp; sp.x = f.x + (b.x - f.x) * q; sp.y = f.y + (S.G + b.y - f.y) * q - Math.sin(q * Math.PI) * 26; bit(sp.x, sp.y, R(-10, 10), R(-10, 10), 0.4, pick([0xb070ff, 0xe6c4ff]), 2); }
-    else { const px = sp.x; sp.x += (tx - sp.x) * Math.min(1, dt * k); sp.y += (ty - sp.y) * Math.min(1, dt * k); sp.vx = (sp.x - px) / (dt || 1); }
+    else { const px = sp.x; const q = 1 - Math.exp(-dt * k); sp.x += (tx - sp.x) * q; sp.y += (ty - sp.y) * q; sp.vx = (sp.x - px) / (dt || 1); }
     const lx = foe ? foe.x - sp.x : senses ? 0.1 : o.face * 60, ly = foe ? G + foe.y - 30 - sp.y : senses ? 60 : 10, d = Math.hypot(lx, ly) || 1;
     sp.look[0] += (lx / d - sp.look[0]) * 0.15; sp.look[1] += (ly / d - sp.look[1]) * 0.15;
     const hidden = b && b.done && b.t < 0.52;
     sp.s.visible = !hidden;
-    sp.s.position.set(sp.x, sp.y);
-    sp.s.rotation = clamp(sp.vx / 900, -0.3, 0.3);
-    sp.s.scale.set(sp.fear ? 0.84 : 1 + sp.power * 0.08);
+    sp.s.position.set(cam.px + snap(sp.x - cam.x), snap(sp.y));
+    sp.lean += (clamp(sp.vx / 260, -0.6, 0.6) - sp.lean) * (1 - Math.exp(-dt * 8)); // its fire streams behind it
     sp.glow.position.set(sp.x, sp.y);
     sp.glow.alpha = hidden ? 0 : (sp.fear ? 0.25 : 0.42 + sp.power * 0.35) + Math.sin(clock * 3) * 0.05;
-    if (tick % 4 === 0) {
-      const p = A.spirit({ t: clock, power: sp.power, lookX: sp.look[0], lookY: sp.look[1], blink: clock % 3.7 > 3.58, fierce: (b && !b.done) || sp.alert > 0, skin: opts.spirit });
+    if (beat - sp.beat > 1 || beat < sp.beat) {
+      sp.beat = beat;
+      const p = A.spirit({ t: clock, lean: sp.lean, power: sp.power, lookX: sp.look[0], lookY: sp.look[1], blink: clock % 3.7 > 3.58, fierce: (b && !b.done) || sp.alert > 0, skin: opts.spirit });
       sp.g.putImageData(new ImageData(p.data, A.SW, A.SH), 0, 0);
       sp.tex.source.update();
-      if (Math.random() > 0.5) bit(sp.x + R(-8, 8), sp.y + R(6, 26), R(-6, 6), R(-6, 10), R(0.4, 0.9), 0x8b3cf0, 1);
+      if (Math.random() > 0.75) bit(sp.x + R(-8, 8), sp.y + R(6, 26), R(-6, 6), R(-6, 10), R(0.4, 0.9), 0x8b3cf0, 1);
     }
   }
   const SKYLINE = 0.66; // how far down the screen the ground sits
   // A spring without bounce: the camera starts and stops as gently as it moves
   function spring(k, to, stiff, dt) { const v = "v" + k, e = Math.exp(-stiff * dt), d = cam[k] - to, q = (cam[v] + stiff * d) * dt; cam[v] = (cam[v] - stiff * q) * e; cam[k] = to + (d + q) * e; }
+  // The rules move in steps of 1/60 second and the screen does not, so everything is drawn on the way between its last two steps
+  const snap = (v) => Math.round(v * view.r) / view.r;
+  function between(a) { const k = Math.min(1, acc / C.DT), near = a.px !== undefined && Math.abs(a.x - a.px) + Math.abs(a.y - a.py) < 40; a.sx = near ? a.px + (a.x - a.px) * k : a.x; a.sy = near ? a.py + (a.y - a.py) * k : a.y; }
   function show(dt, moved) {
     const o = w.hero;
+    for (const a of [o, ...w.foes]) between(a);
     // camera: a little ahead, never past the fight
     const foe = w.fighting && w.foes.filter(C.here).sort((a, c) => Math.abs(a.x - o.x) - Math.abs(c.x - o.x))[0], ease = (k) => 1 - Math.exp(-dt * k);
-    cam.lead += ((foe ? clamp((foe.x - o.x) * 0.3, -70, 70) + o.vx * 0.12 : o.face * 40 + o.vx * 0.36) - cam.lead) * ease(foe ? 3 : 2.4);
-    let want = o.x + cam.lead - view.w / 2;
+    if (foe || Math.abs(o.vx) > 60) cam.lead += ((foe ? clamp((foe.sx - o.sx) * 0.3, -70, 70) : o.vx * 0.32) - cam.lead) * ease(foe ? 3 : 2.6); // standing still, the view stands still too
+    let want = o.sx + cam.lead - view.w / 2;
     if (w.fighting) { const [gl, gr] = w.gate, m = (gl + gr - view.w) / 2; want = clamp(want, Math.min(gl - 60, m), Math.max(gr + 60 - view.w, m)); }
-    spring("x", clamp(want, 0, F.W - view.w), 8, dt);
+    spring("x", clamp(want, 0, F.W - view.w), 13, dt);
     // up and down it follows the ground, not every hop; a long fall pulls it along
-    cam.ref = o.ground ? o.y : o.y > cam.ref ? o.y : Math.max(o.y, Math.min(cam.ref, o.y + 56));
-    spring("y", G + cam.ref - view.h * SKYLINE + (o.vy > 300 ? 36 : 0), o.vy > 260 ? 9 : 5.5, dt);
+    cam.ref = o.ground ? o.sy : o.sy > cam.ref ? o.sy : Math.min(cam.ref, o.sy + 72);
+    spring("y", G + cam.ref - view.h * SKYLINE + (o.vy > 340 ? 30 : 0), o.vy > 260 ? 12 : 8, dt);
+    // The Wanderer and the scenery share one grid of screen pixels: neither can shiver against the other
+    if (Math.abs(cam.vx) > 12 || Math.abs(cam.px - cam.x) * view.r > 0.8) { if (Math.abs(o.sx - cam.x - cam.at) * view.r > 0.9) cam.at = snap(o.sx - cam.x); cam.px = snap(o.sx) - cam.at; } cam.py = snap(cam.y);
     const under = o.y > 8 && o.x > F.HOLLOW.l && o.x < F.HOLLOW.r + 14;
     L.cover.alpha += ((under ? 0 : 1) - L.cover.alpha) * ease(6);
     shake = Math.max(0, shake - dt * 16);
-    const jx = shake ? R(-shake, shake) * 0.7 : 0, jy = shake ? R(-shake, shake) * 0.5 : 0, snap = (v) => Math.round(v * view.r) / view.r;
+    const jx = shake ? R(-shake, shake) * 0.7 : 0, jy = shake ? R(-shake, shake) * 0.5 : 0;
     const base = G - view.h * SKYLINE;
-    for (const c of L.layers) c.position.set(snap(-cam.x * c.f + jx * c.f), snap(-base - (cam.y - base) * c.fy + jy * c.f));
-    L.front.position.set(snap(-cam.x * 1.35 + jx), snap(view.h - 500 + (base + cam.ref - cam.y) * 0.3));
-    L.reeds.position.y = snap(view.h - 80); L.reeds.tilePosition.x = snap(-cam.x * 1.35 + jx);
+    for (const c of L.layers) c.position.set(snap(-cam.px * c.f + jx * c.f), snap(-base - (cam.py - base) * c.fy + jy * c.f));
+    L.front.position.set(snap(-cam.px * 1.35 + jx), snap(Math.min(view.h - 500, -20) + (base + cam.ref - cam.y) * 0.3));
+    L.reeds.position.y = snap(view.h - 80); L.reeds.tilePosition.x = snap(-cam.px * 1.35 + jx);
     L.mist.y = snap(view.h * SKYLINE - 44 + (base + cam.ref - cam.y));
     for (const s of L.pieces) s.visible = s.x < cam.x + view.w + 8 && s.x + s.width > cam.x - 8;
     for (const g of L.glows) if (g.parent === L.play) g.visible = Math.abs(g.x - cam.x - view.w / 2) < view.w / 2 + g.size * 40;
@@ -330,24 +336,24 @@ SW.room = (() => {
     for (const [a, kind] of all) {
       if (a !== w.hero && Math.abs(a.x - cam.x - view.w / 2) > view.w / 2 + 120) { const v = views.get(a); if (v) v.s.visible = v.shadow.visible = v.bar.visible = false; continue; }
       const v = body(a, kind), fast = over.has(a.state) || a.state === "dodge";
-      if (!v.pose || (moved && (fast || kind === "hero" || (tick + (a.id || 0)) % 2 === 0))) draw(a, v);
-      const jit = w.freeze > 0 && a.flash > 0 ? ((tick % 2) * 2 - 1) * 1.2 : 0;
+      if (!v.pose || (moved && (fast || kind === "hero" || (beat + a.id) % 2 === 0))) draw(a, v);
+      const jit = w.freeze > 0 && a.flash > 0 ? (tick % 2) * 2 - 1 : 0;
       v.s.visible = v.shadow.visible = true;
-      v.s.position.set(a.x + jit, S.G + a.y);
+      v.s.position.set(snap(a.sx) + jit, G + snap(a.sy));
       v.s.scale.x = a.face;
       v.s.alpha = kind === "hero" && o.inv > 0 && o.state !== "hurt" && o.state !== "down" ? (tick % 8 < 4 ? 0.55 : 1) : 1;
       if (moved && ((a.state === "slam" && a.t < 0.72) || (a.state === "sweep" && a.t < 0.54) || a.state === "crouch" || (a.state === "swipe" && a.t < 0.42))) { // a coming blow burns brighter the closer it is
         const t = v.joints?.tip || [30, -26], q = kind === "hollowed" ? R(0.55, 1) : 1;
         for (let i = 0; i < 2; i++) bit(a.x + t[0] * a.face * q + R(-3, 3), G + a.y + t[1] * q + R(-3, 3), R(-12, 12), R(-34, -8), R(0.2, 0.4), pick([0xff4d78, 0xff9ac0, 0xffe0ea]), a.t > 0.3 ? 2 : 1);
       }
-      const floor = F.floor(a.x, a.y);
-      const up = clamp(1 - (floor - a.y) / 120);
-      v.shadow.position.set(a.x, S.G + floor + 1);
+      const floor = F.floor(a.sx, a.sy);
+      const up = clamp(1 - (floor - a.sy) / 120);
+      v.shadow.position.set(a.sx, G + floor + 1);
       v.shadow.scale.set((kind === "wretched" ? 1.15 : 0.8) * up, 0.17 * up);
       v.shadow.alpha = a.state === "die" ? clamp(1 - a.t) * 0.75 : 0.75;
       if (v.bar) {
         v.bar.visible = a.seen > 0 && a.hp > 0;
-        if (v.bar.visible) { const k = clamp(a.hp / a.max), n = 34; v.bar.clear().rect(-1, -1, n + 2, 4).fill(0x05040a).rect(0, 0, n, 2).fill(0x2a1a34).rect(0, 0, n * k, 2).fill(a.armour ? 0x9aa6c0 : 0xb45cff); v.bar.position.set(Math.round(a.x - n / 2), S.G + a.y - C.FOES[a.kind].h - 16); }
+        if (v.bar.visible) { const k = clamp(a.hp / a.max), n = 34; v.bar.clear().rect(-1, -1, n + 2, 4).fill(0x05040a).rect(0, 0, n, 2).fill(0x2a1a34).rect(0, 0, n * k, 2).fill(a.armour ? 0x9aa6c0 : 0xb45cff); v.bar.position.set(snap(a.sx - n / 2), G + snap(a.sy) - C.FOES[a.kind].h - 16); }
       }
     }
     for (const [f, v] of views) if (f.state === "gone" && v.s.visible) v.s.visible = v.shadow.visible = v.bar.visible = false;
@@ -363,7 +369,7 @@ SW.room = (() => {
     if (w.lit) { L.flame.visible = true; L.flame.texture = L.flames[Math.floor(clock * 12) % 8]; L.flame.scale.set(w.lit); if (Math.random() < 0.4) bit(FIRE[0] + R(-12, 12), FIRE[1] - 28, R(-8, 8), R(-50, -20), R(0.8, 1.6), pick([0xb070ff, 0xe6c4ff]), 1, { sway: 14 }); }
     L.shrineFire.texture = L.flames[Math.floor(clock * 10) % 8];
     if (w.fighting && !calm) for (const x of w.gate) if (Math.random() < 0.35 && Math.abs(x - cam.x - view.w / 2) < view.w) bit(x + R(-3, 3), G + F.floor(x, -999) - R(0, 80), 0, R(-26, -8), R(0.5, 1.1), pick([0x7a34e0, 0x4a1b9c]), 1, { sway: 10 }); // the void holds the way shut
-    for (const f of L.fog) { f.drift = (f.drift || 0) + f.v * dt; f.tilePosition.x = f.drift - (f.f ? cam.x * f.f : 0); }
+    for (const f of L.fog) { f.drift = (f.drift || 0) + f.v * dt; f.tilePosition.x = f.drift - (f.f ? cam.px * f.f : 0); }
     if (L.white.alpha > 0) L.white.alpha = Math.max(0, L.white.alpha - dt * 0.7);
     // weather: rain falls in the space of the screen, and breaks on the ground
     for (const d of drops) {
@@ -404,6 +410,8 @@ SW.room = (() => {
     while (acc >= C.DT) {
       acc -= C.DT;
       const held = w.freeze > 0;
+      for (const a of [w.hero, ...w.foes]) { a.px = a.x; a.py = a.y; }
+      beat++;
       C.step(w, input());
       if (!held) { moved = true; clock += C.DT; for (const [a, v] of views) if (v.s.visible) clothStep(a, v); }
       for (const e of w.events) on(e);
@@ -475,5 +483,5 @@ SW.room = (() => {
     document.body.classList.remove("in-room");
     opts.onclose();
   }
-  return { open, close, get world() { return w; } };
+  return { open, close, get world() { return w; }, get eye() { return { x: cam.px, y: cam.py, zoom: view.s, hero: views.get(w.hero)?.s.x }; } };
 })();
