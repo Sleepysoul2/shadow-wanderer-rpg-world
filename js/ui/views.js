@@ -108,7 +108,7 @@ SW.views = (() => {
         h("p", {}, "Progress is kept in this browser only. Clearing your browser data erases it, so download a copy now and then. You can load that copy here or on another device."),
         h("div.actions.start", {}, h("button.btn", { id: "export", onclick: act.exportSave }, "Download save"),
           h("label.btn.ghost", {}, "Load save", h("input.hidden", { id: "import", type: "file", accept: ".json,application/json", onchange: (e) => { act.importSave(e.target.files[0]); e.target.value = ""; } })),
-          h("button.btn.ghost.danger", { id: "reset", onclick: () => form({ title: "Start over?", text: "This erases your level, gold, quests, journal and history in this browser. It can't be undone.", ok: "Erase everything", onsave: act.reset }) }, "Start over"))),
+          h("button.btn.ghost.danger", { id: "reset", onclick: () => form({ title: "Start over?", text: "This erases your level, gold, quests, journal, history and everything found in Whispering Woods in this browser. It can't be undone.", ok: "Erase everything", onsave: act.reset }) }, "Start over"))),
     ];
   }
 

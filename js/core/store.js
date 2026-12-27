@@ -1,6 +1,6 @@
 /* Saving and loading. One JSON object in localStorage. */
 SW.store = (() => {
-  const KEY = "shadow-wanderer-save", D = SW.data;
+  const KEY = "shadow-wanderer-save", WOODS = "shadow-wanderer-adventure", D = SW.data;
   let saveFailed = false;
 
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -71,5 +71,14 @@ SW.store = (() => {
     return !saveFailed;
   }
 
-  return { KEY, fresh, clean, load, save, id };
+  /* What the adventure remembers lives in its own record, so the quests' save never changes for it */
+  function cleanWoods(raw) {
+    const o = raw && typeof raw === "object" && raw.v === 1 ? raw : {}, n = (v, max = 9999) => (Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0);
+    const list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && x.length < 40))].slice(0, 400) : []);
+    return { v: 1, wave: n(o.wave, 3), lit: o.lit === true, rest: typeof o.rest === "string" ? o.rest.slice(0, 20) : "shrine", taken: list(o.taken), seen: list(o.seen), ember: n(o.ember, 4), cap: n(o.cap), shard: n(o.shard), iron: n(o.iron), key: o.key === true };
+  }
+  function woods() { try { return cleanWoods(JSON.parse(localStorage.getItem(WOODS))); } catch { return cleanWoods(null); } }
+  function saveWoods(log) { try { localStorage.setItem(WOODS, JSON.stringify(log)); return true; } catch (e) { console.warn("The adventure could not be saved.", e); return false; } }
+
+  return { KEY, fresh, clean, load, save, id, cleanWoods, woods, saveWoods };
 })();

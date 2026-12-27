@@ -162,30 +162,30 @@
       SW.store.save(s);
       if (typeof v === "boolean") { render(); if (k === "sfxOn" && v) SW.audio.play("spirit"); }
     },
-    // The adventure is loaded the first time it is opened. It never writes to the save.
+    // The adventure is loaded the first time it is opened. Its progress has its own record, so the quests are never touched.
     async adventure() {
       if (venturing) return;
       venturing = true;
       try {
-        for (const f of SW.room ? [] : ["land", "poses", "actors", "combat", "shrine", "woods", "room"]) await load(`js/rpg/${f}.js`);
+        for (const f of SW.room ? [] : ["land", "poses", "actors", "combat", "shrine", "wilds", "woods", "room"]) await load(`js/rpg/${f}.js`);
         const top = scrollY, focus = document.activeElement?.id;
-        await SW.room.open({ calm: isCalm(), spirit: s.equip.spirit, name: s.name, settings: { get musicOn() { return s.settings.musicOn; }, get sfxOn() { return s.settings.sfxOn; } }, sound: act.sound, onclose: () => { SW.audio.rain(false); scrollTo(0, top); $(focus)?.focus({ preventScroll: true }); } });
+        await SW.room.open({ calm: isCalm(), spirit: s.equip.spirit, name: s.name, log: SW.store.woods(), keep: SW.store.saveWoods, settings: { get musicOn() { return s.settings.musicOn; }, get sfxOn() { return s.settings.sfxOn; } }, sound: act.sound, onclose: () => { SW.audio.rain(false); scrollTo(0, top); $(focus)?.focus({ preventScroll: true }); } });
         if (document.body.classList.contains("in-room")) SW.audio.rain(true);
       } catch { toast("The woods could not be reached. Check your connection and try again.", "ward", true); }
       venturing = false;
     },
     exportSave() {
-      const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(s, null, 1)], { type: "application/json" })), download: `shadow-wanderer-${today}.json` });
+      const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ ...s, adventure: SW.store.woods() }, null, 1)], { type: "application/json" })), download: `shadow-wanderer-${today}.json` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     async importSave(file) {
       if (!file) return;
-      let next;
-      try { next = SW.store.clean(JSON.parse(await file.text())); } catch { return toast("That file isn't a Shadow Wanderer save.", "ward"); }
-      form({ title: "Load this save?", text: `It holds ${next.name}, level ${G.hero(next).level}, with ${next.gold} gold. It replaces the progress in this browser.`, ok: "Load save", onsave: () => restart(next) });
+      let next, raw;
+      try { raw = JSON.parse(await file.text()); next = SW.store.clean(raw); } catch { return toast("That file isn't a Shadow Wanderer save.", "ward"); }
+      form({ title: "Load this save?", text: `It holds ${next.name}, level ${G.hero(next).level}, with ${next.gold} gold. It replaces the progress in this browser.`, ok: "Load save", onsave: () => { if (raw.adventure) SW.store.saveWoods(SW.store.cleanWoods(raw.adventure)); restart(next); } });
     },
-    reset() { restart(SW.store.fresh()); },
+    reset() { SW.store.saveWoods(SW.store.cleanWoods(null)); restart(SW.store.fresh()); },
   };
   const load = (src) => new Promise((ok, no) => document.head.append(h("script", { src, onload: ok, onerror: no })));
   function restart(next) {
