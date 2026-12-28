@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <title>Shadow Wanderer</title>
-  <meta name="claude:search" content="A dark fantasy pixel-art RPG habit tracker. Daily habits are quests that award XP, skill XP and gold to a hooded wanderer and a floating void spirit, with streaks, a calendar, a shop and a journal.">
+  <meta name="claude:search" content="A dark fantasy pixel-art RPG habit tracker. Daily habits are quests that award XP, skill XP gold and sparks. Sparks rebuild a ruined town with a hooded wanderer and Puff, a small purple friend, with streaks, a calendar, a shop and a journal.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A dark fantasy pixel-art RPG that turns your daily habits into quests.">
-  <meta name="theme-color" content="#07060d">
+  <meta name="theme-color" content="#12111a">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Jacquard+24&family=Jersey+20&display=swap">
   <link rel="stylesheet" href="css/base.css">
@@ -19,25 +19,22 @@
     <aside class="left">
       <h1 class="logo">Shadow Wanderer</h1>
       <section class="panel hero" id="hero" aria-label="Character"></section>
-      <nav class="nav" id="nav" aria-label="Sections"></nav>
+      <nav class="nav panel" id="nav" aria-label="Sections"></nav>
       <section class="panel sound" id="sound" aria-label="Sound"></section>
     </aside>
 
     <main>
-      <div class="scene">
-      <section class="stage" id="stage" aria-label="The Shadow Wanderer and the Void Spirit in a moonlit ruin">
-        <div class="stage-title"><p id="place">The Moonlit Sanctum</p><p id="today"></p></div>
+      <section class="stage" id="stage" aria-label="The Last Hearth, the town you are bringing back, with the Wanderer and Puff">
+        <div class="stage-title"><p id="place">The Last Hearth</p><p id="today"></p></div>
         <p class="whisper" id="whisper" role="status"></p>
-        <button class="btn venture" id="venture">Enter Whispering Woods</button>
         <div class="rise" id="rise" aria-hidden="true"></div>
-        <div class="veil" id="veil">Lighting the braziers…</div>
+        <div class="veil" id="veil">Waking the town…</div>
       </section>
-      <i class="crest" aria-hidden="true"></i>
-      </div>
       <div class="view" id="view"></div>
     </main>
 
-    <aside class="right" id="right" aria-label="Your progress"></aside>
+    <aside class="right" id="right" aria-label="Puff and what comes next"></aside>
+    <section class="foot" id="foot" aria-label="Today and your records"></section>
   </div>
 
   <div id="herald" role="status"></div>
@@ -48,9 +45,7 @@
   <script src="https://cdn.jsdelivr.net/npm/pixi.js@8.23.0/dist/pixi.min.js" integrity="sha384-IGfYrdVH+mWT/lAfomOiw9gRIY0pOGCN3enQE3TBB6FWluTVVh4hlXDzNotZYUcv" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/pixi.js@8.23.0/dist/packages/unsafe-eval.min.js" integrity="sha384-OJnjZu9LB60ts2uhaPoG0DzMx6tGF5P3TNhXc2SrrO9gTy5CM5dKGtR3WnZWCmXj" crossorigin="anonymous"></script>
   <script src="js/art/painter.js"></script>
-  <script src="js/art/wanderer.js"></script>
-  <script src="js/art/spirit.js"></script>
-  <script src="js/art/world.js"></script>
+  <script src="js/art/town.js"></script>
   <script src="js/art/icons.js"></script>
   <script src="js/core/data.js"></script>
   <script src="js/core/store.js"></script>

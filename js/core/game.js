@@ -16,6 +16,8 @@ SW.game = (() => {
   }
   const hero = (s) => level(s.totalXp, D.charXp);
   const skill = (s, id) => level(s.skills[id], D.skillXp);
+  // Health and Attack grow with every level after the first
+  const stats = (lv) => ({ health: 100 + 12 * (lv - 1), attack: 10 + (lv - 1) });
   const title = (lv) => D.titles.filter(([l]) => l <= lv).pop()[1];
 
   /* ---- days and streaks ---- */
@@ -67,6 +69,7 @@ SW.game = (() => {
     const award = { title: q.title, skill: q.skill, xp: base.xp * k, skillXp: base.skillXp * k, gold: base.gold, elixir };
     if (elixir) s.elixirs--;
     d.done[id] = award;
+    if (d.skip) d.skip = d.skip.filter((x) => x !== id);
     syncTotal(s, today);
     s.totalXp += award.xp;
     s.skills[q.skill] += award.skillXp;
@@ -89,17 +92,47 @@ SW.game = (() => {
   }
 
   // One spark for every quest ever completed, less what the village has been given. taken: the adventure's own list
-  const spent = (taken = []) => taken.reduce((n, id) => n + (Object.hasOwn(D.sparks, id) ? D.sparks[id] : 0), 0);
+  const spent = (taken = []) => D.repairs.reduce((n, r) => n + (taken.includes(r.id) ? r.cost : 0), 0);
   const quests = (s) => Object.values(s.days).reduce((n, d) => n + count(d), 0);
   const sparks = (s, taken) => Math.max(0, quests(s) - spent(taken));
 
+  /* ---- the town ---- */
+  // The next thing to rebuild, or undefined when the town is whole. open: whoever or whatever it needs is here
+  function nextRepair(s, taken = []) {
+    const r = D.repairs.find((x) => !taken.includes(x.id)), have = sparks(s, taken);
+    return r && { ...r, have, open: !r.needs || taken.includes(r.needs), short: Math.max(0, r.cost - have) };
+  }
+  // Pays for the next repair by adding it to taken. The great fire is lit by hand, in the adventure
+  function rebuild(s, id, taken) {
+    const r = nextRepair(s, taken);
+    if (!r || r.id !== id || id === "hearth") return { ok: false, why: "That can't be rebuilt from here." };
+    if (!r.open) return { ok: false, why: r.lock };
+    if (r.short) return { ok: false, why: `You need ${r.short} more ${r.short === 1 ? "spark" : "sparks"}.` };
+    taken.push(id);
+    log(s, "home", `Rebuilt ${r.name} for ${r.cost} sparks`);
+    return { ok: true, ...r };
+  }
+
+  // Sets a quest aside for today, or brings it back. It still counts as unfinished, so nothing is gained by it.
+  function skip(s, id, today) {
+    const d = day(s, today), list = d.skip || [];
+    if (Object.hasOwn(d.done, id) || !s.quests.some((q) => q.id === id)) return;
+    d.skip = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+  }
+
+  // Why a finished quest can't be taken back, or "" when it can
+  function sealed(s, id, today, taken = []) {
+    const d = day(s, today), a = Object.hasOwn(d.done, id) && d.done[id];
+    if (!a) return "That quest isn't complete.";
+    if (s.gold < a.gold + (d.bonus ? D.allClear.gold : 0)) return "You already spent the gold from that quest.";
+    if (spent(taken) && !sparks(s, taken)) return "The spark from that quest is already burning in the town.";
+    return "";
+  }
   // Takes back a quest ticked by mistake, unless its gold or its spark is already spent.
   function undo(s, id, today, taken = []) {
-    const d = day(s, today), a = Object.hasOwn(d.done, id) && d.done[id];
-    if (!a) return { ok: false, why: "That quest isn't complete." };
-    const gold = a.gold + (d.bonus ? D.allClear.gold : 0);
-    if (s.gold < gold) return { ok: false, why: "You already spent the gold from that quest." };
-    if (spent(taken) && !sparks(s, taken)) return { ok: false, why: "The spark from that quest is already burning in the great fire." };
+    const why = sealed(s, id, today, taken);
+    if (why) return { ok: false, why };
+    const d = day(s, today), a = d.done[id], gold = a.gold + (d.bonus ? D.allClear.gold : 0);
     s.gold -= gold;
     s.goldEarned -= gold;
     s.totalXp = Math.max(0, s.totalXp - a.xp - (d.bonus ? D.allClear.xp : 0));
@@ -146,5 +179,5 @@ SW.game = (() => {
     return { ok: true, title: r.title };
   }
 
-  return { key, date, shift, hero, skill, title, day, count, streak, questStreak, openDay, syncTotal, complete, undo, sparks, chestGold, openChest, buy, claim, log };
+  return { key, date, shift, hero, skill, stats, title, day, count, streak, questStreak, openDay, syncTotal, complete, undo, sealed, skip, sparks, nextRepair, rebuild, chestGold, openChest, buy, claim, log };
 })();

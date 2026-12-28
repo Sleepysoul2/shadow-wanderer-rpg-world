@@ -59,9 +59,7 @@
 .calm .float { animation-duration: 0.9s; }
 
 /* the way in. The fight needs a keyboard, so phones don't offer it yet */
-.venture { position: absolute; z-index: 3; left: 50%; bottom: 52px; translate: -50% 0; }
-body:not([data-page="home"]) .venture { display: none; }
-@media (max-width: 820px), (hover: none) and (pointer: coarse) { .venture, .nav #nav-adventure { display: none; } }
+@media (max-width: 820px), (hover: none) and (pointer: coarse) { .venture, .nav #nav-adventure { display: none; } .no-keys { display: block; } }
 
 /* what people say: a box with a portrait, and a bubble over Puff */
 .talk { position: absolute; z-index: 3; left: 50%; bottom: 5%; translate: -50% 0; width: min(760px, 92vw); padding: 14px; background: #1e1c2a; box-shadow: 0 0 0 2px #05040a, 0 0 0 4px #3b3850; display: grid; gap: 10px; }
