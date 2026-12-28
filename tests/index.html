@@ -234,6 +234,22 @@
     G.complete(s, s.quests[1].id, T); same(G.undo(s, first(s), T, ["hearth"]).ok, true);
     same(G.undo(s, s.quests[1].id, T, []).ok, true);
   });
+  test("Health and Attack grow with each level", () => { same([G.stats(1), G.stats(3)], [{ health: 100, attack: 10 }, { health: 124, attack: 12 }]); });
+  test("repairs come in order, wait for their person, and take their sparks", (s) => {
+    const done = (n) => { for (let i = 0; i < n; i++) G.complete(s, first(s), G.shift(T, -i)); }, taken = [];
+    done(3); same([G.nextRepair(s, taken).id, G.rebuild(s, "hearth", taken).ok, G.rebuild(s, "lanterns", taken).ok], ["hearth", false, false]);
+    taken.push("hearth"); same([G.rebuild(s, "lanterns", taken).ok, taken, G.sparks(s, taken)], [true, ["hearth", "lanterns"], 0]);
+    same([G.rebuild(s, "lanterns", taken).ok, G.rebuild(s, "market", taken).why.includes("Silas"), G.undo(s, first(s), T, taken).ok], [false, true, false]);
+    taken.push("silas"); same(G.rebuild(s, "market", taken).why, "You need 4 more sparks."); same(s.totalXp, 180);
+  });
+  test("repairs survive saving, loading and the adventure", () => { same(SW.store.cleanWoods({ v: 1, taken: ["hearth", "lanterns"] }).taken, ["hearth", "lanterns"]); });
+  test("a skipped quest gives nothing, still counts, and comes back", (s) => {
+    s.quests = s.quests.slice(0, 2); const [a, b] = s.quests.map((q) => q.id);
+    G.skip(s, a, T); same([s.days[T].skip, G.complete(s, b, T).allClear, G.count(s.days[T])], [[a], false, 1]);
+    same(SW.store.clean(JSON.parse(JSON.stringify(s))).days[T].skip, [a]);
+    G.skip(s, a, T); same(s.days[T].skip, []); G.skip(s, a, T); same(G.complete(s, a, T).allClear, true); same(s.days[T].skip, []);
+    G.skip(s, a, T); same(s.days[T].skip, []);
+  });
   test("the great fire needs a spark, takes one, and stays lit", () => {
     let w = town({}); w.hero.x = L.HEARTH; const seen = run(w, 0.05); same([C.target(w).act, w.log.rest], ["kindle", "hearth"]);
     same(run(w, 0.05, { interact: true }).includes("cold"), true); same(C.has(w, "hearth"), false);

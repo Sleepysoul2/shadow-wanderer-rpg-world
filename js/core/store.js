@@ -35,7 +35,8 @@ SW.store = (() => {
       for (const [qid, a] of Object.entries(obj(obj(d).done))) {
         done[str(qid, 40)] = { title: str(obj(a).title, 60), skill: skill(obj(a).skill), xp: num(obj(a).xp), skillXp: num(obj(a).skillXp), gold: num(obj(a).gold), elixir: !!obj(a).elixir };
       }
-      s.days[key] = { done, total: num(obj(d).total), bonus: !!obj(d).bonus, chest: num(obj(d).chest), ward: !!obj(d).ward };
+      const skip = Array.isArray(obj(d).skip) ? obj(d).skip.map((q) => str(q, 40)).slice(0, 200) : [];
+      s.days[key] = { done, total: num(obj(d).total), bonus: !!obj(d).bonus, chest: num(obj(d).chest), ward: !!obj(d).ward, ...(skip.length && { skip }) };
     }
     s.journal = arr(raw.journal).map((j) => ({ id: str(j.id, 40) || id(), at: num(j.at), text: str(j.text, 5000) }));
     s.log = arr(raw.log).map((l) => ({ at: num(l.at), icon: SW.icons && !SW.icons.names.includes(l.icon) ? "path" : str(l.icon, 30), text: str(l.text) })).slice(0, 400);

@@ -14,7 +14,7 @@
     }
     render();
   }
-  const PLACES = { home: "The Moonlit Sanctum", path: "The Hall of Ascent", bazaar: "The Night Bazaar", journal: "The Quiet Archive", options: "The Keeper's Desk" };
+  const PLACES = { home: "The Last Hearth", path: "Growth", bazaar: "The market corner", journal: "By the fire", options: "Settings" };
   // Plays the page's entrance: the scene lights up and the panels rise one by one
   function enter() {
     document.body.classList.remove("enter");
@@ -25,17 +25,18 @@
   }
   const page = () => (Object.hasOwn(SW.views, location.hash.slice(1)) ? location.hash.slice(1) : "home");
   function render() {
-    const focus = document.activeElement?.id, view = page();
+    const focus = document.activeElement?.id, view = page(), log = SW.store.woods(), taken = log.taken;
     G.day(s, today);
     document.body.dataset.page = view;
     $("place").textContent = PLACES[view];
-    SW.scene.setMood(view);
+    SW.scene.set({ level: G.hero(s).level, ...s.equip, taken });
     $("today").textContent = G.date(today).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-    SW.panels.hero(s);
-    SW.panels.nav(view, act);
+    SW.panels.hero(s, taken);
+    SW.panels.nav(view, act, taken);
     SW.panels.sound(s, act);
-    SW.panels.right(s, today, act);
-    $("view").replaceChildren(...SW.views[view](s, today, act));
+    SW.panels.right(s, today, act, log);
+    SW.panels.foot(s, today, act);
+    $("view").replaceChildren(...SW.views[view](s, today, act, taken));
     if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
   }
 
@@ -47,7 +48,8 @@
   }
   function whisperProgress() {
     const n = G.count(s.days[today]);
-    whisper(pick(D.whispers[!n ? "none" : n >= s.quests.length ? "all" : "some"]));
+    const yesterday = s.days[G.shift(today, -1)], away = !n && !G.count(yesterday) && !yesterday?.ward && Object.keys(s.days).some((k) => k < today && G.count(s.days[k]));
+    whisper(pick(D.whispers[away ? "missed" : !n ? "none" : n >= s.quests.length ? "all" : "some"]));
   }
   function rise(lines) {
     if (isCalm()) return;
@@ -75,7 +77,7 @@
   }
   const middle = (el) => { const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
   function coinsTo(from, n) {
-    const purse = $("purse").firstChild, [, y] = middle(purse);
+    const purse = $("purse").lastChild, [, y] = middle(purse);
     if (y > 0 && y < innerHeight) SW.fx.stream(from, middle(purse), 0.9, "coin", n);
   }
 
@@ -104,6 +106,19 @@
       if (r.skillUp) toast(`${D.skills[r.skill].name} rose to level ${r.skillUp}`, r.skill);
       if (r.allClear) setTimeout(herald, 1700, "done", "All quests complete", `+${D.allClear.xp} XP and +${D.allClear.gold} gold`);
       whisperProgress();
+    },
+    skip(id) { G.skip(s, id, today); SW.audio.play("click"); commit(); },
+    // Sparks are counted from quests, so paying for a repair only adds it to what the adventure remembers
+    rebuild(id) {
+      const log = SW.store.woods(), r = G.rebuild(s, id, log.taken);
+      if (r.ok && !SW.store.saveWoods(log)) return toast("This browser is blocking storage, so the repair couldn't be saved.", "ward", true);
+      SW.audio.play(r.ok ? "chest" : "deny");
+      if (!r.ok) return toast(r.why, "home");
+      commit();
+      $("stage").scrollIntoView({ block: "nearest", behavior: isCalm() ? "auto" : "smooth" });
+      SW.scene.rebuilt(id);
+      toast(`Rebuilt: ${r.name}`, "home", true); // not a herald: that would cover the change itself
+      whisper(pick(D.whispers.built));
     },
     saveQuest(q) {
       const old = s.quests.find((x) => x.id === q.id);
@@ -136,7 +151,6 @@
       SW.audio.play(r.ok ? (r.equipped ? "spirit" : "coin") : "deny");
       if (!r.ok) return toast(r.why, "gold");
       commit();
-      SW.scene.setLook(s.equip);
       if (!r.equipped) toast(`${item.name} is yours`, item.icon || `${item.kind}-${item.id}`);
     },
     claim(id) {
@@ -193,7 +207,6 @@
     s.settings.musicOn = false;
     SW.audio.apply(s.settings);
     G.openDay(s, today);
-    SW.scene.setLook(s.equip);
     setCalm();
     location.hash = "home";
     commit();
@@ -215,10 +228,8 @@
     SW.scene.setCalm(isCalm());
     SW.fx.setCalm(isCalm());
   }
-  for (const [name, url] of SW.icons.css()) document.documentElement.style.setProperty("--" + name, `url(${url})`);
   document.body.classList.toggle("calm", isCalm());
   SW.fx.start(isCalm());
-  $("venture").onclick = act.adventure;
   greet();
   addEventListener("hashchange", () => { SW.audio.play("click"); render(); enter(); scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rollover(); });
@@ -229,12 +240,12 @@
     const musicOn = s.settings.musicOn;
     s = SW.store.load();
     s.settings.musicOn = musicOn;
-    SW.scene.setLook(s.equip);
     render();
   });
 
   setTimeout(async () => {
-    await SW.scene.init($("stage"), s.equip, isCalm(), () => { SW.audio.play("spirit"); whisper(pick(D.whispers.idle)); });
+    try { await SW.scene.init($("stage"), isCalm(), () => { SW.audio.play("spirit"); whisper(pick(D.whispers.idle)); }); } catch (e) { console.warn("The town could not be drawn.", e); }
+    render(); // the portraits can be dyed now that the art is loaded
     $("veil").classList.add("gone");
     enter();
     setTimeout(whisperProgress, 900);
